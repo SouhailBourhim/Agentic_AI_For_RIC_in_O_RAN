@@ -48,13 +48,15 @@ from pathlib import Path
 import gymnasium as gym
 import numpy as np
 import torch
-from stable_baselines3 import DDPG, TD3
+from gymnasium.wrappers import RescaleAction
+from stable_baselines3 import PPO
+from stable_baselines3.common.base_class import BaseAlgorithm
 from stable_baselines3.common.callbacks import BaseCallback, CallbackList
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.noise import NormalActionNoise, OrnsteinUhlenbeckActionNoise
 
 from mlops import tracking
-from rl import m09
+from rl import algos, m09
 from rl.policy import SMOOTHING_ALPHA, SlicePolicy
 from rl.relabel import RelabelReplayBuffer
 from rl.residual import RESIDUAL_MARK, ResidualEnv, ResidualPolicy
@@ -81,7 +83,7 @@ HYPERPARAMETERS = {
     "noise_sigma": 0.1,
 }
 
-ALGORITHMS = {"ddpg": DDPG, "td3": TD3}
+ALGORITHMS = algos.CLASSES  # M14: ddpg, td3, sac, tqc, crossq, ppo (rl/algos.py)
 
 
 def make_model(
@@ -94,12 +96,21 @@ def make_model(
     noise: str = "normal",
     gamma: float | None = None,
     switch_cost: float = 0.0,
-) -> DDPG | TD3:
+    config: str | None = None,
+) -> BaseAlgorithm:
     """Build a DDPG or TD3 model with our hyperparameters (TD3 keeps SB3's defaults for its
     three extra settings: policy_delay=2, target_policy_noise=0.2, target_noise_clip=0.5).
     relabel > 0 swaps in the objective-relabeling replay buffer. Also used by the tests.
     M09h: noise "ou" (rl.m09's OU parameters), a gamma other than HYPERPARAMETERS', and the env's switching
-    cost, which the relabeling buffer must charge too."""
+    cost, which the relabeling buffer must charge too.
+    M14: `config` (rl.algos.CONFIGS) picks the learner and what it changes; SAC, TQC and CrossQ take the same
+    buffer and shared values as TD3 but no action noise; PPO is built by make_ppo."""
+    if config is not None:
+        algo = algos.CONFIGS[config].algo
+    if algo in algos.ON_POLICY:
+        if relabel > 0:
+            raise ValueError("PPO is on-policy: it has no replay buffer, so objective relabeling cannot apply")
+        return make_ppo(env, seed, tensorboard_log, gamma, config)
     hp = HYPERPARAMETERS
     buffer: dict = {}
     if relabel > 0:
@@ -109,31 +120,49 @@ def make_model(
         buffer = {"replay_buffer_class": RelabelReplayBuffer,
                   "replay_buffer_kwargs": {"relabel_fraction": relabel, "reward_version": reward_version,
                                            "seed": seed, "switch_cost": switch_cost, **told}}
-    n_actions = env.action_space.shape[0]
-    if noise == "ou":  # SB3's own defaults (theta 0.15, dt 0.01) are close to a random walk over an episode
-        action_noise = OrnsteinUhlenbeckActionNoise(mean=np.zeros(n_actions), sigma=m09.OU_SIGMA * np.ones(n_actions),
-                                                    theta=m09.OU_THETA, dt=m09.OU_DT)
-    else:
-        action_noise = NormalActionNoise(mean=np.zeros(n_actions), sigma=hp["noise_sigma"] * np.ones(n_actions))
+    shared: dict = {"learning_rate": hp["learning_rate"], "buffer_size": hp["buffer_size"],
+                    "batch_size": hp["batch_size"], "tau": hp["tau"], "learning_starts": hp["learning_starts"],
+                    "train_freq": hp["train_freq"], "gradient_steps": hp["gradient_steps"]}
+    net_arch: list[int] | dict[str, list[int]] = hp["net_arch"]
+    if algo in algos.ACTION_NOISE:  # TD3 and DDPG: exploration is noise on the deterministic action
+        n_actions = env.action_space.shape[0]
+        if noise == "ou":  # SB3's own defaults (theta 0.15, dt 0.01) are close to a random walk over an episode
+            shared["action_noise"] = OrnsteinUhlenbeckActionNoise(
+                mean=np.zeros(n_actions), sigma=m09.OU_SIGMA * np.ones(n_actions), theta=m09.OU_THETA, dt=m09.OU_DT)
+        else:
+            shared["action_noise"] = NormalActionNoise(mean=np.zeros(n_actions),
+                                                       sigma=hp["noise_sigma"] * np.ones(n_actions))
+    if algo == "crossq":
+        del shared["tau"]  # CrossQ has no target network
+    if config is not None:  # M14: what the config changes on top of the shared values
+        changes = dict(algos.CONFIGS[config].kwargs)
+        net_arch = changes.pop("net_arch", net_arch)
+        shared |= changes
     return ALGORITHMS[algo](
         "MlpPolicy",
         env,
         gamma=hp["gamma"] if gamma is None else gamma,
-        learning_rate=hp["learning_rate"],
-        buffer_size=hp["buffer_size"],
-        batch_size=hp["batch_size"],
-        tau=hp["tau"],
-        learning_starts=hp["learning_starts"],
-        train_freq=hp["train_freq"],
-        gradient_steps=hp["gradient_steps"],
-        action_noise=action_noise,
-        policy_kwargs={"net_arch": hp["net_arch"]},
+        policy_kwargs={"net_arch": net_arch},
         tensorboard_log=tensorboard_log,
         seed=seed,
         device="cpu",
         verbose=0,
+        **shared,
         **buffer,
     )
+
+
+def make_ppo(env: gym.Env, seed: int, tensorboard_log: str | None, gamma: float | None,
+             config: str | None) -> BaseAlgorithm:
+    """M14: PPO with SB3's defaults (rl.algos.PPO_COMMON), TD3's network size and the recipe's gamma, plus what the
+    config changes. The env must act in [-1, 1] (rl.train wraps it): PPO's Gaussian is centred on 0 and clipped to
+    the bounds, so on the env's [0, 1] it would start half clipped at 0 (SB3 recommends a symmetric action space)."""
+    if not np.allclose(env.action_space.low, -1.0) or not np.allclose(env.action_space.high, 1.0):
+        raise ValueError("PPO needs the env's actions rescaled to [-1, 1] (gymnasium.wrappers.RescaleAction)")
+    settings = algos.PPO_COMMON | ({} if config is None else algos.CONFIGS[config].kwargs)
+    return PPO("MlpPolicy", env, gamma=HYPERPARAMETERS["gamma"] if gamma is None else gamma,
+               policy_kwargs={"net_arch": HYPERPARAMETERS["net_arch"]}, tensorboard_log=tensorboard_log, seed=seed,
+               device="cpu", verbose=0, **settings)
 
 
 class ValidationCheckpoint(BaseCallback):
@@ -189,10 +218,15 @@ class ValidationCheckpoint(BaseCallback):
         return True
 
     def action_spread(self) -> float:
-        """Std of the actor's raw action over the last COLLAPSE_SAMPLE stored states, averaged over the 3 outputs."""
-        buffer = self.model.replay_buffer
-        end = buffer.buffer_size if buffer.full else buffer.pos
-        obs = buffer.observations[max(0, end - COLLAPSE_SAMPLE):end, 0, :]
+        """Std of the actor's raw action over the last COLLAPSE_SAMPLE stored states, averaged over the 3 outputs.
+        PPO (M14) has no replay buffer: its rollout buffer's states are used instead."""
+        buffer = getattr(self.model, "replay_buffer", None)
+        if buffer is None:
+            states = self.model.rollout_buffer.observations
+            obs = states.reshape(-1, states.shape[-1])[-COLLAPSE_SAMPLE:]
+        else:
+            end = buffer.buffer_size if buffer.full else buffer.pos
+            obs = buffer.observations[max(0, end - COLLAPSE_SAMPLE):end, 0, :]
         if not len(obs):
             return float("nan")
         actions, _ = self.model.predict(obs, deterministic=True)
@@ -235,12 +269,19 @@ def train(
     track: bool = True,
     min_share: float | None = None,
     m09_recipe: str | None = None,
+    config: str | None = None,
 ) -> Path:
     """Train one seed and save the model; returns the model path.
 
     With `track`, the run is recorded in MLflow (mlops/tracking.py): settings, git commit,
     training and validation curves, and the files below as artifacts.
+    M14: `config` (rl.algos.CONFIGS) sets the learner, its changes and its validation schedule; the name still
+    starts with the learner, which is how SlicePolicy.load reads the file back.
     """
+    val_start = VALIDATION_START
+    if config is not None:
+        chosen = algos.CONFIGS[config]
+        algo, val_every, val_start = chosen.algo, chosen.val_every, chosen.val_start
     torch.set_num_threads(threads)  # several seeds run side by side on the 32 threads
     name = f"{algo}{tag}_seed{seed}"
     model_dir, run_dir = Path("models") / group, Path("runs") / group
@@ -270,10 +311,12 @@ def train(
         if RESIDUAL_MARK not in name:  # the runner, harness and goal test recognise a residual model by its name
             raise ValueError(f"a residual recipe's model name must contain {RESIDUAL_MARK!r} (use --tag _{m09_recipe})")
         cell_env = ResidualEnv(cell_env)  # A7: the action corrects the formula's split (rl/residual.py)
+    if algo in algos.ON_POLICY:
+        cell_env = RescaleAction(cell_env, np.float32(-1.0), np.float32(1.0))  # PPO acts in [-1, 1]; SlicePolicy maps it back (make_ppo)
     env = Monitor(cell_env, filename=str(run_dir / name / "monitor.csv"))
     model = make_model(env, seed, tensorboard_log=str(run_dir / "tb"), algo=algo, relabel=relabel,
                        reward_version=reward_version, noise=v9.get("noise", "normal"), gamma=v9.get("gamma"),
-                       switch_cost=v9.get("switch_cost", 0.0))
+                       switch_cost=v9.get("switch_cost", 0.0), config=config)
     settings = {"algo": algo, "seed": seed, "timesteps": timesteps, "threads": threads,
                 "load_scale": load_scale, "objective_switch_prob": objective_switch_prob,
                 "relabel": relabel, "filter_in_loop": filter_in_loop, "surge_max": surge_max,
@@ -285,9 +328,14 @@ def train(
                 **HYPERPARAMETERS,
                 **({} if not m09.strict_checkpoint(m09_recipe) else
                    {**v9, "ou": [m09.OU_THETA, m09.OU_DT, m09.OU_SIGMA] if v9["noise"] == "ou" else None})}
+    if config is not None:  # M14: what this learner really used on top of (or, for PPO, instead of) the above
+        settings |= {"config": config, "config_kwargs": algos.CONFIGS[config].kwargs, "val_start": val_start,
+                     **({"ppo": algos.PPO_COMMON, "action_space": [-1.0, 1.0]} if algo in algos.ON_POLICY else {}),
+                     **({"action_noise": None} if algo in algos.ENTROPY else {})}
     callbacks: list[BaseCallback] = [TrackingCallback()]
     if val_every:
-        callbacks.append(ValidationCheckpoint(val_every, model_path, min_share=min_share, m09_recipe=m09_recipe))
+        callbacks.append(ValidationCheckpoint(val_every, model_path, start=val_start, min_share=min_share,
+                                              m09_recipe=m09_recipe))
     with tracking.training_run(name, group, settings, enabled=track):
         model.learn(total_timesteps=timesteps, tb_log_name=name, progress_bar=False,
                     callback=CallbackList(callbacks))
@@ -320,10 +368,13 @@ def main() -> None:
     parser.add_argument("--no-track", action="store_true", help="do not record the run in MLflow")
     parser.add_argument("--min-share", type=float, default=None, help="per-slice PRB floor in the env (M04a: 0.05)")
     parser.add_argument("--m09", choices=sorted(m09.RECIPES), default=None, help="M09c setting and recipe (rl/m09.py)")
+    parser.add_argument("--config", choices=sorted(algos.CONFIGS), default=None,
+                        help="M14: learner and settings (rl/algos.py); sets --algo and the validation schedule")
     args = parser.parse_args()
     train(args.seed, args.timesteps, args.threads, args.algo, args.load_scale, args.objective_switch_prob,
           args.tag, args.relabel, args.filter_in_loop, args.surge_max, args.episode_steps, args.reward,
-          args.val_every, args.group, track=not args.no_track, min_share=args.min_share, m09_recipe=args.m09)
+          args.val_every, args.group, track=not args.no_track, min_share=args.min_share, m09_recipe=args.m09,
+          config=args.config)
 
 
 if __name__ == "__main__":

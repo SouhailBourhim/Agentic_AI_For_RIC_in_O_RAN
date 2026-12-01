@@ -344,6 +344,17 @@ The review (`REVIEW-2026-11-11.md` §3.3-§3.4, P2) found that the fast loop has
 
 **M13b closed 2026-11-21 (negative).** With `RIC_BOUND_FROM_LOAD=1` the verifier sizes a bounded URLLC target from max(target, its peak traffic over 30 s), so an offer can't keep a bound on traffic above it (S3: no offer). Pre-registered on F7 (S3's shape on the simulator), dev failed both rules: the guarantee in force met 0.930 with M13b's offer against 0.966 rejected (M13's offer: 0.418), and +0.026 delivered where it offers. The rest of the harm comes from traffic within ~1 Mb/s of the offer, where the executor's own margin on a bounded slice takes the 7 % headroom. Test split not played; both switches off. Open: a bounded offer with the executor's headroom, or no offer under a bound; policing at the gNB for traffic that rises after acceptance (R10). Note: [learn/M13b-load-aware-bound.md](learn/M13b-load-aware-bound.md).
 
+## 14. M14: is "formula better" specific to TD3? (decided 2026-12-01)
+
+TD3 was the proposal's learner (DDPG, then TD3 as the planned fallback); only DQN was ever argued against. M14 trains SAC, TQC, CrossQ and PPO (without relabeling: on-policy) on the unchanged M10c′ recipe, with a small fixed tuning budget per learner chosen on goal-test validation only, then plays each learner's median seed, TD3 retrained on fresh seeds, static and formula_est on the 160 m10c dev instances. **Dev only, exploratory** (Souhail): readings are indications, not claims; a held-out M14b is proposed only if a learner beats TD3. Rules: DECISIONS 2026-12-01.
+
+| Step | Delivers | Who runs the long part |
+|---|---|---|
+| Freeze | `rl/algos.py`, `--config` in rl.train, `rl.sweep m14-tune/m14-confirm`, `eval/m14.py`, tests, pre-registration | me |
+| Tune | 9 configs × seeds 80-82, ~5 h (crossq_a and TQC set the pace) | Souhail |
+| Confirm | TD3 + 4 chosen configs × seeds 90-94, ~5 h | Souhail |
+| Dev + note | `eval.m14 --dev`, figures, `docs/learn/M14-algorithms.md` | me / Souhail |
+
 ## 8. Open questions
 
 - **OCUDU (formerly the srsRAN Project) as the RAN, instead of or next to OAI (supervisor's suggestion, 2026-11-17).** Not decided. What it would change, cost and how we would decide (a timeboxed spike first): [PERSPECTIVES.md, P-1](PERSPECTIVES.md#p-1-ocudu-formerly-the-srsran-project-as-the-ran-instead-of-or-next-to-oai).

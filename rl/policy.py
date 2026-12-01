@@ -23,17 +23,18 @@ divides by the sum anyway) but numbers re-run after M02b can differ slightly fro
 from pathlib import Path
 
 import numpy as np
-from stable_baselines3 import DDPG, TD3
+from stable_baselines3.common.base_class import BaseAlgorithm
 
+from rl import algos
 from sim.cell import shares_from_action, smooth_split
 
 SMOOTHING_ALPHA = 0.25  # weight of the newest actor output; 1.0 turns the filter off
 
 
 class SlicePolicy:
-    """A trained goal-conditioned actor (DDPG or TD3), with output smoothing."""
+    """A trained goal-conditioned actor (DDPG or TD3; M14: SAC, TQC, CrossQ or PPO), with output smoothing."""
 
-    def __init__(self, model: DDPG | TD3, alpha: float = SMOOTHING_ALPHA) -> None:
+    def __init__(self, model: BaseAlgorithm, alpha: float = SMOOTHING_ALPHA) -> None:
         if not 0.0 < alpha <= 1.0:
             raise ValueError(f"alpha must be in (0, 1], got {alpha}")
         self.model = model
@@ -48,7 +49,7 @@ class SlicePolicy:
             from rl.residual import ResidualPolicy  # here: rl.residual imports this module
 
             return ResidualPolicy.load(path, alpha)
-        algo = TD3 if Path(path).name.startswith("td3") else DDPG
+        algo = algos.CLASSES[algos.algo_of_file(path)]  # M14: also sac, tqc, crossq, ppo
         return cls(algo.load(str(path), device="cpu"), alpha)
 
     def reset(self) -> None:
@@ -73,7 +74,11 @@ class SlicePolicy:
         The runner builds the full observation (with the load history, M09c); a policy trained
         without the history gets only the first 22 values, the layout it was trained on (v7)."""
         action, _ = self.model.predict(np.asarray(obs)[..., : self.n_inputs], deterministic=True)
-        return np.asarray(action, dtype=np.float64)
+        action = np.asarray(action, dtype=np.float64)
+        space = getattr(self.model, "action_space", None)
+        if space is not None and (np.any(space.low != 0.0) or np.any(space.high != 1.0)):
+            action = (action - space.low) / (space.high - space.low)  # M14: PPO acted in [-1, 1]; back to [0, 1]
+        return action
 
     def action(self, obs: np.ndarray) -> np.ndarray:
         """Smoothed PRB shares: 3 numbers in [0, 1] summing to 1.

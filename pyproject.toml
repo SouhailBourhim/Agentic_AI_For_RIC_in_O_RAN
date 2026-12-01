@@ -16,6 +16,7 @@ dependencies = [
     "numpy>=2.4.6",
     "prometheus-client>=0.26.0",
     "pydantic>=2.14.2",
+    "sb3-contrib>=2.9.0,<2.10",
     "stable-baselines3>=2.9.2",
     "torch>=2.15.0",
     "uvicorn>=0.54.0",
