@@ -287,7 +287,7 @@ the jitter it removes.
 
 | Parameter | Value | Why (alternative rejected) |
 |---|---|---|
-| Algorithm | SB3 DDPG, then TD3 | Continuous 3-share action, as the design says. DQN/Double DQN would need a discrete list of splits (10 levels per slice is already 1 000 actions) and cannot interpolate between them. TD3 was the planned fallback |
+| Algorithm | SB3 DDPG, then TD3 | Continuous 3-share action, as the design says. DQN/Double DQN would need a discrete list of splits (10 levels per slice is already 1 000 actions) and cannot interpolate between them. TD3 was the planned fallback. SAC, TQC, CrossQ and PPO were compared later on the m10 cell: none reaches the formula, SAC/TQC/CrossQ about TD3's level, PPO worse ([M14](M14-algorithms.md)) |
 | Networks | actor and critic MLP [256, 256] | 22 inputs, 3 outputs; bigger nets only train slower on CPU |
 | γ | 0.95 | An allocation's effect shows within seconds (~20-step horizon). 0.99 would make the critic predict 100 steps ahead for no benefit |
 | Learning rate | 1e-3 | SB3 default for DDPG |

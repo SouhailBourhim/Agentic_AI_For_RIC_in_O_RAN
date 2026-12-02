@@ -355,6 +355,8 @@ TD3 was the proposal's learner (DDPG, then TD3 as the planned fallback); only DQ
 | Confirm | TD3 + 4 chosen configs × seeds 90-94, ~5 h | Souhail |
 | Dev + note | `eval.m14 --dev`, figures, `docs/learn/M14-algorithms.md` | me / Souhail |
 
+**M14 done 2026-12-02 (dev only).** Tune ~7 h, confirm ~4 h 40 (15 in parallel; the probe under-estimated by ~1.6x). Chosen: sac_b, tqc_b, crossq_b, ppo_b. R1 vs TD3: SAC better +0.022 [0.006, 0.038] (inside the ±0.05 margin), TQC and CrossQ equivalent, PPO worse −0.079. R2: SAC − formula_est −0.026, formula better. By the rule fixed beforehand, no M14b; the served policy stays M10c′'s TD3. Note: [learn/M14-algorithms.md](learn/M14-algorithms.md).
+
 ## 8. Open questions
 
 - **OCUDU (formerly the srsRAN Project) as the RAN, instead of or next to OAI (supervisor's suggestion, 2026-11-17).** Not decided. What it would change, cost and how we would decide (a timeboxed spike first): [PERSPECTIVES.md, P-1](PERSPECTIVES.md#p-1-ocudu-formerly-the-srsran-project-as-the-ran-instead-of-or-next-to-oai).

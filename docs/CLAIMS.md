@@ -47,6 +47,7 @@ Every claim the project makes, with the experiment behind it, the kind of eviden
 | C18 | A harder cell (varying channel) is hard enough to test RL | M10b difficulty gate, dev | Pre-registered gate | the oracle met ≥ 0.90 of the window on 57.8 % / 61.5 % of intents (rule 80 %) | **fails**: M10 stopped as registered | [M10b](learn/M10b-fair-executors.md) |
 | C19 | On that cell, RL beats a formula that measures each slice's rate | M10c′, 160 fresh test instances (F1-F3, F5), scored once | Pre-registered | m10 RL − formula_est −0.046 [−0.072, −0.022] (dev expectation −0.060); RL wins F2 +0.058 and F5 +0.039, loses F1 −0.037 and F3 −0.250 | **fails**: "formula better" | [M10c′](learn/M10c-rl-vs-formula.md) |
 | C26 | With URLLC floored at the formula's share (a shield), RL beats both executors on the varying cell | M11d, m10 and m09 dev (160 + 200 instances), scripted, rules written first; no parameter, one run | Pre-registered, dev only | m10: shielded RL 0.857 against RL 0.766 and formula 0.826; F3 0.866 (formula 0.859), URLLC over its bound 13 % (formula 14 %, RL 41 %). On top of the served monitor (C25) it adds +0.007 pooled, under the registered 0.01 | holds on dev, not on fresh seeds; not served | [M11d](learn/M11d-shielded-rl.md) |
+| C29 | C19's "formula better" is not specific to TD3: another RL learner closes the gap | M14, SAC / TQC / CrossQ / PPO on M10c′'s recipe (tune on validation, 5-seed confirm), 160 m10c dev instances, scripted, rules written first | Pre-registered, dev only | vs TD3: SAC +0.022 [0.006, 0.038], TQC +0.016, CrossQ +0.007 (equivalent), PPO −0.079 (worse); best learner (SAC) − formula_est −0.026 [−0.043, −0.009]; F3 −0.163 | **holds on dev**: no learner reaches the formula; SAC's gain over TD3 is inside the ±0.05 margin, one network per arm, no multiplicity correction | [M14](learn/M14-algorithms.md) |
 
 ## 4. Does it run on a real 5G cell?
 
@@ -64,4 +65,4 @@ Every claim the project makes, with the experiment behind it, the kind of eviden
 - **End-to-end delay.** Latency is the RLC delay reported by the gNB.
 - **Intent coverage.** The intents were written and annotated by one author; 20 held-out texts give a wide interval (C1).
 - **Demand beyond arrivals.** The measured demand is what arrives at PDCP, not what is queued: a slice with a backlog and no new arrivals reads 0 (M10d). Only S1 was run on it.
-- **That RL is needed.** Every comparison of RL with a hand-written executor behind the same chain went to the formula (C14, C16, C19).
+- **That RL is needed.** Every comparison of RL with a hand-written executor behind the same chain went to the formula (C14, C16, C19), with any of five learners (C29, dev only).
