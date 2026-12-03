@@ -25,7 +25,7 @@ from eval.sim_profiles import KPI_DELAY_TICKS, channel_of, noise_std
 from eval.validate_sim import CLOCK_OFFSET_S
 from rl import algos, m09
 from rl.runner import SERVED_SMOOTHING_ALPHA
-from rl.sweep import M14_CHOICE, M14_CONFIRM_SEEDS, M14_TUNE_SEEDS, checkpoint_reward, m14_tag, median_seeds, run_name
+from rl.sweep import M14_CHOICE, M14_CONFIRM_SEEDS, M14_TUNE_SEEDS, checkpoint_reward, config_tag, median_seeds, run_name
 
 PROFILE = "m10"
 RESULTS = Path("eval/results/m14")
@@ -82,7 +82,7 @@ def choose(folder: Path = CONFIRM_DIR) -> dict:
     final model (M10c''s registered fallback), so each arm plays whatever training gave."""
     policies = {}
     for arm, config in arm_configs().items():
-        recipe = m14_tag(config)[1:]  # sac_m10c_a_seed90.zip -> algo "sac", recipe "m10c_a"
+        recipe = config_tag(config)[1:]  # sac_m10c_a_seed90.zip -> algo "sac", recipe "m10c_a"
         runs = [folder / f"{run_name(config, s)}.zip" for s in M14_CONFIRM_SEEDS]
         if missing := [r for r in runs if not r.exists()]:
             raise SystemExit(f"{len(missing)} confirm runs missing, e.g. {missing[0]}")

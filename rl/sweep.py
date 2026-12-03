@@ -12,6 +12,7 @@ Run with:
   uv run python -m rl.sweep m10c-median               M10c': its median seed by validation reward, the policy tested
   uv run python -m rl.sweep m14-tune                  M14: 9 configs of SAC/TQC/CrossQ/PPO x 3 seeds (models/m14/tune/)
   uv run python -m rl.sweep m14-confirm               M14: TD3 + each learner's chosen config x 5 seeds (models/m14/confirm/)
+  uv run python -m rl.sweep m16                       M16: SAC and TQC on M09h's v9_noswitch x 5 seeds (models/m16/)
   add --dry-run to print the commands without running them.
 
 The development round is an ablation: the full recipe, and four versions each missing one
@@ -42,6 +43,7 @@ M09H_CONFIRM_SEEDS = (60, 61, 62, 63, 64)
 M10C_SEEDS = (70, 71, 72, 73, 74)  # M10c' (DECISIONS): never used before
 M14_TUNE_SEEDS = (80, 81, 82)  # M14 (DECISIONS): never used before
 M14_CONFIRM_SEEDS = (90, 91, 92, 93, 94)
+M16_SEEDS = (100, 101, 102, 103, 104)  # M16 (DECISIONS): never used before
 M14_CHOICE = Path("docs/learn/data/M14-configs.json")  # eval.m14 --choose-configs writes it: one config per learner
 MAX_PARALLEL = 15  # 15 runs x 2 threads = 30 of the 32 hardware threads; the rest wait for a free slot
 # What every M09c recipe keeps from v7's recipe (M04a floor round); the rest is rl/m09.py's setting and recipe.
@@ -60,9 +62,13 @@ RECIPES = {
 }
 
 
-def m14_tag(config: str) -> str:
-    """M14 model names: the learner, the recipe, the config's letter: sac_a -> sac_m10c_a_seed80; td3 -> td3_m10c_seed90
-    (the same name as M10c''s TD3, in its own folder)."""
+def config_tag(config: str) -> str:
+    """Model names of a config: the learner, the recipe, M14's config letter: sac_a -> sac_m10c_a_seed80; td3 ->
+    td3_m10c_seed90 (the same name as M10c''s TD3, in its own folder); M16 has one config per learner, named after
+    its recipe: sac_m16 -> sac_v9_noswitch_seed100, so rl.goal_test.recipe_of gives one recipe per learner."""
+    recipe = algos.CONFIGS[config].recipe
+    if recipe != "m10c":
+        return f"_{recipe}"
     letter = config.split("_", 1)[1] if "_" in config else ""
     return "_m10c" + (f"_{letter}" if letter else "")
 
@@ -70,18 +76,19 @@ def m14_tag(config: str) -> str:
 def run_name(recipe: str, seed: int) -> str:
     """The model's file name (without .zip) of one run: td3_<recipe>_seed<N>, or an M14 config's own name."""
     if recipe in algos.CONFIGS:
-        return f"{algos.CONFIGS[recipe].algo}{m14_tag(recipe)}_seed{seed}"
+        return f"{algos.CONFIGS[recipe].algo}{config_tag(recipe)}_seed{seed}"
     return f"td3_{recipe}_seed{seed}"
 
 
-def m14_command(config: str, seed: int, group: str) -> list[str]:
-    """M14: one learner on the M10c' recipe (same flags as rl.sweep m10c), its own steps and validation schedule.
-    PPO gets --relabel 0 on the command line, so what it trained with is visible there (rl.train refuses more)."""
+def config_command(config: str, seed: int, group: str) -> list[str]:
+    """M14/M16: one learner on its config's recipe (M10c' or M09h's v9_noswitch, with the flags every M09c recipe
+    shares), its own steps and validation schedule. PPO gets --relabel 0 on the command line, so what it trained
+    with is visible there (rl.train refuses more)."""
     chosen = algos.CONFIGS[config]
     common = M09C_COMMON | ({"relabel": 0.0} if chosen.algo in algos.ON_POLICY else {})
-    return [sys.executable, "-m", "rl.train", "--config", config, "--tag", m14_tag(config), "--seed", str(seed),
+    return [sys.executable, "-m", "rl.train", "--config", config, "--tag", config_tag(config), "--seed", str(seed),
             "--timesteps", str(chosen.timesteps), "--threads", str(THREADS), "--val-every", str(chosen.val_every),
-            "--group", group, "--m09", "m10c"] + [x for flag, value in common.items() for x in (f"--{flag}", str(value))]
+            "--group", group, "--m09", chosen.recipe] + [x for flag, value in common.items() for x in (f"--{flag}", str(value))]
 
 
 def longest_first(runs: list[tuple[str, int]]) -> list[tuple[str, int]]:
@@ -93,7 +100,7 @@ def longest_first(runs: list[tuple[str, int]]) -> list[tuple[str, int]]:
 def command(recipe: str, seed: int, group: str) -> list[str]:
     """The rl.train command line of one run; the model is named td3_<recipe>_seed<N> (M14: run_name)."""
     if recipe in algos.CONFIGS:
-        return m14_command(recipe, seed, group)
+        return config_command(recipe, seed, group)
     args = [sys.executable, "-m", "rl.train", "--algo", "td3", "--tag", f"_{recipe}", "--seed", str(seed),
             "--timesteps", str(TIMESTEPS), "--threads", str(THREADS), "--val-every", str(VAL_EVERY),
             "--group", group]
@@ -167,7 +174,7 @@ def median_seeds(folder: Path = Path("models/m09h/dev"), recipes: tuple[str, ...
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("round", choices=["dev", "confirm", "m09c-dev", "m09c-confirm", "m09h-dev", "m09h-median",
-                                          "m09h-confirm", "m10c", "m10c-median", "m14-tune", "m14-confirm"])
+                                          "m09h-confirm", "m10c", "m10c-median", "m14-tune", "m14-confirm", "m16"])
     parser.add_argument("--recipe", choices=sorted(RECIPES) + sorted(M09_RECIPES), help="the recipe to confirm")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
@@ -189,6 +196,8 @@ def main() -> None:
         chosen = json.loads(M14_CHOICE.read_text())["chosen"]  # {learner: config}
         configs = ["td3"] + [chosen[a] for a in algos.M14_ALGOS]
         launch(longest_first([(c, s) for c in configs for s in M14_CONFIRM_SEEDS]), "m14/confirm", args.dry_run)
+    elif args.round == "m16":
+        launch(longest_first([(c, s) for c in algos.M16_CONFIGS for s in M16_SEEDS]), "m16", args.dry_run)
     elif args.round == "m10c-median":
         print(json.dumps({r: str(p) if p else None for r, p in median_seeds(Path("models/m10c"), M10_RECIPES).items()},
                          indent=1))

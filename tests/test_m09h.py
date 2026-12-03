@@ -231,7 +231,7 @@ def test_a_v9_checkpoint_must_pass_t1a_and_the_median_seed_is_picked(tmp_path: P
 def test_the_gate_accepts_m10_test_as_a_calibrated_held_out_split() -> None:
     from mlops.registry import CALIBRATED_TEST_SPLITS
 
-    assert CALIBRATED_TEST_SPLITS == ("m09_test", "m10_test")
+    assert CALIBRATED_TEST_SPLITS == ("m09_test", "m10_test", "m16_test")  # M16 appends its fresh split (test_m16)
 
 
 def test_every_v9_arm_builds_and_takes_a_step() -> None:

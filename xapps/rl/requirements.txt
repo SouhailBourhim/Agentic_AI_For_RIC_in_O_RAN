@@ -4,5 +4,6 @@
 gymnasium
 numpy
 pydantic
+sb3-contrib
 stable-baselines3
 torch

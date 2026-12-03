@@ -27,6 +27,7 @@ M09c adds, for a version trained in the M09c setting (tag profile from its setti
      higher mean intent met, no family lower by more than 0.02; rule in DECISIONS).
      A version not trained in that setting can't be promoted once the observation has the load history.
 M09h: a v9 version's held-out goal test is m10_test (fresh seeds, the 28-value observation); check 4 accepts it.
+M16: SAC and TQC on v9_noswitch take m16_test (the same construction on fresh seeds: the other two are spent).
 Otherwise it refuses and prints why. The evidence is read from the MLflow evaluation runs, not
 typed in.
 
@@ -60,7 +61,7 @@ BOOTSTRAP_MODEL = Path("models/m02/td3_seed2.zip")
 BOOTSTRAP_BASIS = "M02 fallback rule (option A, rl/select.py); goal-conditioning criterion FAIL"
 BENCHMARK_EXPERIMENT = "benchmark"  # eval.benchmark --compare records there (M09c)
 M09_PROFILE = "m09"
-CALIBRATED_TEST_SPLITS = ("m09_test", "m10_test")  # check 4: M09c's held-out split, and M09h's
+CALIBRATED_TEST_SPLITS = ("m09_test", "m10_test", "m16_test")  # check 4: M09c's held-out split, M09h's, M16's
 
 
 class SlicePolicyModel(mlflow.pyfunc.PythonModel):

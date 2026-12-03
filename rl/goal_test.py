@@ -8,6 +8,8 @@ Run with:
                                                             (M04a round; results in runs/m04a_floor/)
   uv run python -m rl.goal_test --split m09_validation --min-share 0.05          M09c, calibrated cell
   uv run python -m rl.goal_test --split m09_test --final --min-share 0.05        M09c held-out, ONCE
+  uv run python -m rl.goal_test --check --split m16_test --min-share 0.05        M16: validity of its fresh split
+  uv run python -m rl.goal_test --split m16_test --final --min-share 0.05        M16 held-out, ONCE
 
 Why a new test. M02's test asked for a URLLC share gap >= 0.10 between "protect URLLC" and
 "maximise eMBB" on one scenario. A reward-optimal controller scores anywhere in 0.034-0.120
@@ -44,6 +46,9 @@ M10c' adds m10c_validation and m10c_test on the m10 cell (M10a's radio channel p
 34-value observation with the measured efficiency, at the recipe's alpha 0.25. Each scenario gets its own channel,
 drawn on its own stream and passed to every rollout of that scenario (rollout resets with seed 0, which would
 otherwise give every case the same channel); the oracle reads it. m10c_test runs once, reported, not blocking.
+
+M16 adds m16_test: M09h's construction (the m09 cell, the 28-value observation) on fresh seeds, because m09_test
+and m10_test are spent. SAC and TQC trained on v9_noswitch take it once; the promotion gate accepts it.
 
 With min_share (M04a), every rollout (policy, oracle, equal split, reward episodes) runs in an env
 that applies the per-slice PRB floor, as the deployed runner does. Everything else (scenarios,
@@ -91,6 +96,9 @@ M10_RESULT_DIR = Path("runs/m09h")
 M09_SEEDS |= {"m10c_validation": 13000, "m10c_test": 14000}  # M10c': fresh seeds, on the m10 cell
 M10C_SPLITS = ("m10c_validation", "m10c_test")
 M10C_RESULT_DIR = Path("runs/m10c")
+M09_SEEDS |= {"m16_test": 16000}  # M16: fresh seeds, built and played as m10_test (M09h's setting)
+M16_SPLITS = ("m16_test",)
+M16_RESULT_DIR = Path("runs/m16")
 
 CFG = CellConfig()
 C = CFG.capacity_mbps
@@ -207,7 +215,7 @@ def case_set(split: str) -> CaseSet:
 def setting_of(split: str) -> Setting:
     if split in M10C_SPLITS:
         return M10C_SETTING
-    if split in M10_SPLITS:
+    if split in M10_SPLITS or split in M16_SPLITS:
         return M10_SETTING
     return M09_SETTING if split in M09_SEEDS else Setting()
 
@@ -364,10 +372,10 @@ def runs_without_best(models: list[Path]) -> list[str]:
                   if not final.stem.endswith("_best") and not final.with_name(final.stem + "_best.zip").exists())
 
 
-def check(models: list[Path], min_share: float | None = None) -> None:
-    """Validity of both case sets: enough material cases, blind controllers fail. Uses no trained
+def check(models: list[Path], min_share: float | None = None, splits: tuple[str, ...] = ("validation", "test")) -> None:
+    """Validity of case sets (M02b's two by default): enough material cases, blind controllers fail. Uses no trained
     policy unless models are given (then only with its objective input frozen)."""
-    for split in ("validation", "test"):
+    for split in splits:
         test = GoalTest(split, min_share)
         print(f"{split}: {len(test.cases.scenarios)} scenarios x {len(test.cases.objectives)} objectives, "
               f"{len(test.oracle_adv)} ordered cases")
@@ -381,10 +389,12 @@ def check(models: list[Path], min_share: float | None = None) -> None:
                   f"T1b {m['t1b_captured']:.2f}  -> {'PASS' if m['t1a_pass'] and m['t1b_pass'] else 'fail'}")
 
 
-FINAL_SPLITS = ("test", "m09_test", "m10_test", "m10c_test")  # held out: run once, with --final, on the confirmation seeds
+FINAL_SPLITS = ("test", "m09_test", "m10_test", "m10c_test", "m16_test")  # held out: run once, with --final, on the confirmation seeds
 
 
 def result_dir_of(split: str, min_share: float | None) -> Path:
+    if split in M16_SPLITS:
+        return M16_RESULT_DIR
     if split in M10C_SPLITS:
         return M10C_RESULT_DIR
     if split in M10_SPLITS:
@@ -466,11 +476,13 @@ def main() -> None:
     default = {"validation": "models/m02b/dev/*_best.zip", "test": "models/m02b/confirm/*_best.zip",
                "m09_validation": "models/m09c/dev/*_best.zip", "m09_test": "models/m09c/confirm/*_best.zip",
                "m10_validation": "models/m09h/dev/*_best.zip", "m10_test": "models/m09h/confirm/*_best.zip",
-               "m10c_validation": "models/m10c/*_best.zip", "m10c_test": "models/m10c/*_best.zip"}
+               "m10c_validation": "models/m10c/*_best.zip", "m10c_test": "models/m10c/*_best.zip",
+               "m16_test": "models/m16/*_best.zip"}
     pattern = args.models or default.get(args.split or "", "models/m02/*_seed*.zip")
     models = sorted(Path().glob(pattern))
-    if args.check:
-        check(models, args.min_share)
+    if args.check:  # with --split, that split's validity only; it scores no trained policy unless --models is given
+        check(sorted(Path().glob(args.models)) if args.models else [], args.min_share,
+              (args.split,) if args.split else ("validation", "test"))
         return
     if not args.split:
         parser.error("give --split or --check")

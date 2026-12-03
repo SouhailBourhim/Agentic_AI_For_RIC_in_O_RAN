@@ -49,6 +49,7 @@ class Config:
     timesteps: int = OFF_POLICY_TIMESTEPS
     val_every: int = 25_000
     val_start: int = 50_000
+    recipe: str = "m10c"  # the rl/m09.py recipe it trains on: M10c' for M14, M09h's v9_noswitch for M16
 
 
 # PPO's settings that are not SB3's defaults: gamma comes from the recipe, as for every learner; the network is the
@@ -73,13 +74,19 @@ CONFIGS: dict[str, Config] = {
     # PPO: SB3's defaults, then longer rollouts with an entropy bonus. Validation is costlier per step saved, so rarer.
     "ppo_a": Config("ppo", {}, PPO_TIMESTEPS, 100_000, 200_000),
     "ppo_b": Config("ppo", {"n_steps": 4096, "ent_coef": 0.01}, PPO_TIMESTEPS, 100_000, 200_000),
+    # M16: the setting M14 chose for SAC and TQC (sac_b, tqc_b), on the champion's line: M09h's v9_noswitch recipe on
+    # the calibrated m09 cell, the one the promotion gate accepts. Only the learner differs from M09h's TD3.
+    "sac_m16": Config("sac", {"learning_rate": 3e-4}, recipe="v9_noswitch"),
+    "tqc_m16": Config("tqc", {"learning_rate": 3e-4}, recipe="v9_noswitch"),
 }
-TUNE_CONFIGS = tuple(name for name in CONFIGS if name != "td3")  # 9 configs: the tune round
+TUNE_CONFIGS = tuple(name for name, c in CONFIGS.items() if name != "td3" and c.recipe == "m10c")  # M14's 9 configs
+M16_CONFIGS = ("sac_m16", "tqc_m16")
 
 # Minutes of training per run, measured on 2026-12-01 with 10 runs side by side at 2 threads each (validation adds
 # ~4 s per check). Only used to start the longest runs first (rl.sweep.longest_first) and to tell how long a round takes.
 PROBE_MINUTES: dict[str, float] = {"td3": 80, "sac_a": 122, "sac_b": 115, "sac_c": 115, "tqc_a": 233, "tqc_b": 223,
-                                   "crossq_a": 290, "crossq_b": 180, "ppo_a": 47, "ppo_b": 48}
+                                   "crossq_a": 290, "crossq_b": 180, "ppo_a": 47, "ppo_b": 48,
+                                   "sac_m16": 115, "tqc_m16": 223}  # M16: as sac_b and tqc_b
 M14_ALGOS = ("sac", "tqc", "crossq", "ppo")
 
 
