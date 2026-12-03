@@ -171,7 +171,7 @@ def test_every_executor_plays_without_an_llm(tmp_path: Path, monkeypatch, tiny_p
 
     v7 plays the tiny test policy: the served weights are gitignored, so CI has no var/policy_cache."""
     monkeypatch.setattr(m10b, "RESULTS", tmp_path)
-    monkeypatch.setattr(m10b, "served_policy", lambda: tiny_policy_file)
+    monkeypatch.setattr(m10b, "v7_policy", lambda: tiny_policy_file)
     inst = dev_instances(["f5"], 1)[0]
     for executor in EXECUTORS:
         work = m10b.play((inst, executor, "test"))

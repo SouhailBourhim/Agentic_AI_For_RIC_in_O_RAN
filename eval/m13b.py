@@ -30,7 +30,7 @@ from eval.m09d import guard
 from eval.metrics import intent_id_of, load_run
 from eval.sim_profiles import KPI_DELAY_TICKS, noise_std
 from eval.spent import mark_spent
-from eval.validate_sim import CLOCK_OFFSET_S, served_policy
+from eval.validate_sim import CLOCK_OFFSET_S, v7_policy
 from rl.monitor import SERVED_TRIGGER
 from rl.runner import SERVED_SMOOTHING_ALPHA
 
@@ -70,7 +70,7 @@ def play(job: tuple[Instance, str, str]) -> Path:
     work = work_of(inst, label, study)
     if (work / "run.json").exists():
         return work
-    return run_once(spec_of(inst, label, study), inst.scenario(), work, served_policy(), None,
+    return run_once(spec_of(inst, label, study), inst.scenario(), work, v7_policy(), None,
                     cfg=benchmark.profile_cell(inst, "m09"), traffic=inst.traffic(noise_std()),
                     clock_offset_s=CLOCK_OFFSET_S)
 

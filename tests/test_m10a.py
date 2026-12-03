@@ -66,9 +66,9 @@ def test_m09b_runs_replay_byte_for_byte(controller: str, tmp_path: Path) -> None
 
 @pytest.mark.skipif(not SERVED.exists(), reason="needs the served policy (var/policy_cache, not in git): local only")
 def test_m09b_rl_only_replays_byte_for_byte(tmp_path: Path) -> None:
-    from eval.validate_sim import served_policy
+    from eval.validate_sim import v7_policy
 
-    replay("rl_only", tmp_path, served_policy())
+    replay("rl_only", tmp_path, v7_policy())
 
 
 @pytest.mark.skipif(not (M09B_DEV / "f1_00").exists(), reason="needs the M09b dev runs on disk (local only)")

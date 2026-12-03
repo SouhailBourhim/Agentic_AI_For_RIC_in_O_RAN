@@ -26,7 +26,7 @@ from eval.harness import USES_AGENT, RunSpec, run_once
 from eval.metrics import in_window, load_run, measure_run, met_mask, over_bound_after
 from eval.sim_profiles import KPI_DELAY_TICKS, channel_of, noise_std, testbed_cell
 from eval.testbed_control import commit, guard_final
-from eval.validate_sim import CLOCK_OFFSET_S, served_policy
+from eval.validate_sim import CLOCK_OFFSET_S, v7_policy
 from rl.runner import SERVED_SMOOTHING_ALPHA
 
 RESULTS = Path("eval/results/m09b")
@@ -114,7 +114,7 @@ def play_matrix(families, controllers, limit: int | None, policy_file: Path | No
     skip = dropped()
     instances = [i for i in dev_instances(families, limit or PER_FAMILY) if i.name not in skip]
     print(f"{len(instances)} instances ({len(skip)} dropped by the parse check), {len(controllers)} controllers", flush=True)
-    llm, policy = OllamaClient(), policy_file or served_policy()
+    llm, policy = OllamaClient(), policy_file or v7_policy()
     for folder in {study_of(c, study) for c in controllers}:  # only the folders this call plays into (M09g)
         (RESULTS / folder).mkdir(parents=True, exist_ok=True)
         (RESULTS / folder / "policy.json").write_text(json.dumps({"policy": str(policy)}))  # what --compare names

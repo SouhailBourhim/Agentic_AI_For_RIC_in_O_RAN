@@ -78,6 +78,12 @@
    "commit": "88e009d",
    "result_file": "docs/learn/data/M13-test.json",
    "note": "G and H: {\"G_gain\": 0.10606757657413035, \"G\": true, \"H_in_force_change\": 0.0, \"H\": true, \"both\": true}"
+  },
+  "goal_test/m16_test": {
+   "date": "2026-12-03",
+   "commit": "228a60d",
+   "result_file": "runs/m16/test_result.json",
+   "note": "10 models, min_share 0.05"
   }
  }
 }

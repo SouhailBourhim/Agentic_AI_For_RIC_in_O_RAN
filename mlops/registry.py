@@ -211,7 +211,8 @@ def gate(candidates: list[Any]) -> tuple[Any | None, list[str]]:
         elif v.tags.get("profile") != M09_PROFILE:
             reasons.append(f"v{v.version} {name}: not trained in the M09c setting (profile {v.tags.get('profile', 'None')})")
         elif record.data.tags.get("split") not in CALIBRATED_TEST_SPLITS:
-            reasons.append(f"v{v.version} {name}: its held-out goal test is not the calibrated cell's (m09_test, m10_test)")
+            reasons.append(f"v{v.version} {name}: its held-out goal test is not the calibrated cell's "
+                           f"({', '.join(CALIBRATED_TEST_SPLITS)})")
         elif not beats_champion(name):
             reasons.append(f"v{v.version} {name}: the dev benchmark did not record LLM + RL beating the champion with it")
         else:
@@ -269,6 +270,17 @@ def champion() -> tuple[str, Path] | None:
     local = Path(mlflow.artifacts.download_artifacts(f"models:/{MODEL_NAME}@{CHAMPION}"))
     zips = sorted((local / "artifacts").glob("*.zip"))
     return (version.tags.get("model_name", "?"), zips[0]) if zips else None
+
+
+def version_file(version: str) -> tuple[str, Path]:
+    """(model name, local path of its SB3 file) of one registered version, champion or not. xapps/rl/build.sh uses it
+    to build an image of an earlier version from today's code (M16's testbed check pairs v7 with v18)."""
+    record = client().get_model_version(MODEL_NAME, version)
+    local = Path(mlflow.artifacts.download_artifacts(f"models:/{MODEL_NAME}/{version}"))
+    zips = sorted((local / "artifacts").glob("*.zip"))
+    if not zips:
+        raise SystemExit(f"{MODEL_NAME} v{version} has no SB3 file")
+    return record.tags.get("model_name", "?"), zips[0]
 
 
 def status() -> None:

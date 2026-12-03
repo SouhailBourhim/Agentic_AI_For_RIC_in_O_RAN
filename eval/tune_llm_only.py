@@ -22,7 +22,7 @@ from eval.generator import generate
 from eval.harness import RunSpec, run_once
 from eval.metrics import measure_run
 from eval.sim_profiles import KPI_DELAY_TICKS, noise_std
-from eval.validate_sim import CLOCK_OFFSET_S, served_policy
+from eval.validate_sim import CLOCK_OFFSET_S, v7_policy
 from rl.runner import SERVED_SMOOTHING_ALPHA
 
 RESULTS = Path("eval/results/m09b/tune")
@@ -35,7 +35,7 @@ MAX_REVISIONS = 5
 
 def score(revision: int, prompt: str, repeats: int = 1) -> dict[str, float]:
     prompts.LLM_ONLY_PLAN["v2"] = prompt  # this process only: the file in agent/prompts.py changes only for the winner
-    llm, policy = OllamaClient(), served_policy()
+    llm, policy = OllamaClient(), v7_policy()
     per_family: dict[str, list[float]] = {}
     for (family, index), repeat in ((pair, k) for pair in TUNE_SET for k in range(repeats)):
         inst = generate(family, index)

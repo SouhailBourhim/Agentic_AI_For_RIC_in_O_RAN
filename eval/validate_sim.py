@@ -111,14 +111,22 @@ def play(spec: RunSpec, study: str, policy_file: Path, llm) -> Path:
                     clock_offset_s=CLOCK_OFFSET_S)
 
 
-def served_policy() -> Path:
-    cache = Path("var/policy_cache")
-    return cache / json.loads((cache / "served.json").read_text())["file"]
+V7_FILE = Path("var/policy_cache/td3_noreward_floor_seed20_best.zip")
+
+
+def v7_policy() -> Path:
+    """v7's file: the served champion from M04a until M16 promoted v18. Every study before M16 played "the served
+    policy", which was v7; it is pinned here so that resuming or replaying one of them still plays v7."""
+    if not V7_FILE.exists():
+        from mlops import registry  # MLflow is heavy: only when the cache lacks the file
+
+        return registry.version_file("7")[1]
+    return V7_FILE
 
 
 def play_matrix(dev: bool) -> None:
     llm = OllamaClient()
-    policy = served_policy()
+    policy = v7_policy()
     seeds = [DEV_SEED] if dev else list(SEEDS)
     studies = ("m08d",) if dev else STUDIES
     names = ("s1", "s3") if dev else ("s1", "s2", "s3")

@@ -23,7 +23,7 @@ from eval.harness import RunSpec, run_once
 from eval.m09d import guard
 from eval.sim_profiles import KPI_DELAY_TICKS, channel_of, noise_std
 from eval.spent import mark_spent
-from eval.validate_sim import CLOCK_OFFSET_S, served_policy
+from eval.validate_sim import CLOCK_OFFSET_S, v7_policy
 from rl import m09
 from rl.runner import SERVED_SMOOTHING_ALPHA
 from rl.sweep import checkpoint_reward, median_seeds
@@ -77,7 +77,7 @@ def play(job: tuple[Instance, str, str, str]) -> Path:
     alpha = m09.M10C_ALPHA if executor == RL else SERVED_SMOOTHING_ALPHA  # the alpha each policy is served at
     spec = RunSpec(study, inst.name, "scripted", inst.seed, alpha=alpha,
                    delay_ticks=0 if executor == "oracle" else KPI_DELAY_TICKS, executor=executor)
-    file = Path(policy) if executor == RL else served_policy() if executor == "v7" else None
+    file = Path(policy) if executor == RL else v7_policy() if executor == "v7" else None
     return run_once(spec, inst.scenario(), work, file, cfg=benchmark.profile_cell(inst, PROFILE),
                     traffic=inst.traffic(noise_std()), clock_offset_s=CLOCK_OFFSET_S, channel=channel_of(PROFILE, inst.seed))
 

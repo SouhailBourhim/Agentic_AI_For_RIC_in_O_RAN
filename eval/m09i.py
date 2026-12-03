@@ -37,7 +37,7 @@ from eval.generator import FAMILIES, Instance, dev_instances
 from eval.interface_metrics import wilson
 from eval.m09d import bootstrap_means, interval
 from eval.metrics import load_run, measure_run
-from eval.validate_sim import served_policy
+from eval.validate_sim import v7_policy
 
 RESULTS = Path("eval/results/m09i")
 DATA = Path("docs/learn/data")
@@ -169,7 +169,7 @@ def work_dir(inst: Instance, controller: str, name: str) -> Path:
 
 def loop(names=tuple(MODELS), limit: int | None = None) -> None:
     instances = sample(limit or PER_FAMILY)
-    policy = served_policy()
+    policy = v7_policy()
     for name in names:
         llm = client(name)
         idle = idle_watts() if MODELS[name][0] == "ollama" else None

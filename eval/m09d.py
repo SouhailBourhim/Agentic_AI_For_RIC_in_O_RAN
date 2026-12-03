@@ -25,7 +25,7 @@ from eval.generator import PER_FAMILY, Instance, draw, test_instances
 from eval.metrics import load_run, measure_run
 from eval.spent import mark_spent, refuse_if_spent
 from eval.testbed_control import commit, guard_final
-from eval.validate_sim import CELL_TOLERANCE, served_policy
+from eval.validate_sim import CELL_TOLERANCE, v7_policy
 
 RESULTS = Path("eval/results/m09d")
 STUDY = "m09d_test"
@@ -95,7 +95,7 @@ def m09e_sample() -> list[tuple[str, int]]:
 
 def play_test(register: Path | None = None) -> None:
     revision = guard(register)
-    llm, policy = OllamaClient(), served_policy()
+    llm, policy = OllamaClient(), v7_policy()
     (RESULTS / STUDY).mkdir(parents=True, exist_ok=True)
     (RESULTS / STUDY / "policy.json").write_text(json.dumps({"policy": str(policy), "commit": revision}))
     jobs = [(inst, c) for inst in test_instances() for c in CONTROLLERS]
@@ -109,7 +109,7 @@ def play_repeats(register: Path | None = None) -> None:
     """More plays of the M09e sample with the LLM controllers: what the model's nondeterminism does to the
     prediction (M09b's method). static is deterministic and has no LLM: its one play is enough."""
     guard(register)
-    llm, policy = OllamaClient(), served_policy()
+    llm, policy = OllamaClient(), v7_policy()
     jobs = [(draw(f, i, "test"), c, k) for f, i in m09e_sample() for c in AGENT_CONTROLLERS for k in range(1, EXTRA_PLAYS + 1)]
     for n, (inst, controller, k) in enumerate(jobs, 1):
         play(inst, controller, policy, llm, f"m09d_rep{k}", RESULTS)

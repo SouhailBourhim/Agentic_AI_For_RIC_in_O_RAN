@@ -35,7 +35,7 @@ from eval.m09d import guard
 from eval.metrics import load_run, measure_run
 from eval.sim_profiles import KPI_DELAY_TICKS, channel_of, noise_std
 from eval.spent import mark_spent
-from eval.validate_sim import CLOCK_OFFSET_S, served_policy
+from eval.validate_sim import CLOCK_OFFSET_S, v7_policy
 from rl import m09
 from rl.monitor import M11B_PRIME_MEETS, Trigger
 from rl.runner import SERVED_SMOOTHING_ALPHA
@@ -62,7 +62,7 @@ def cells() -> dict[str, dict]:
     """Each cell's families, RL executor, policy file and the alpha that policy is served at."""
     m10c = json.loads((DATA / "M10c-policy.json").read_text())["file"]
     return {"m10": {"families": M10C_FAMILIES, "executor": "m10_rl", "policy": m10c, "alpha": m09.M10C_ALPHA},
-            "m09": {"families": FAMILIES, "executor": "v7", "policy": str(served_policy()),
+            "m09": {"families": FAMILIES, "executor": "v7", "policy": str(v7_policy()),
                     "alpha": SERVED_SMOOTHING_ALPHA}}
 
 

@@ -25,7 +25,7 @@ from eval.harness import RunSpec, run_once
 from eval.metrics import measure_run
 from eval.sim_profiles import KPI_DELAY_TICKS, noise_std
 from eval.tune_llm_only import TUNE_SET
-from eval.validate_sim import CLOCK_OFFSET_S, served_policy
+from eval.validate_sim import CLOCK_OFFSET_S, v7_policy
 from rl.runner import SERVED_SMOOTHING_ALPHA
 
 RESULTS = Path("eval/results/m09b/repeats")
@@ -39,7 +39,7 @@ def repeat_work(inst, controller: str, play: int) -> Path:
 
 
 def play_all() -> None:
-    llm, policy = OllamaClient(), served_policy()
+    llm, policy = OllamaClient(), v7_policy()
     jobs = [(generate(f, i), c, k) for f, i in TUNE_SET for c in CONTROLLERS for k in range(1, EXTRA_PLAYS + 1)]
     for n, (inst, controller, k) in enumerate(jobs, 1):
         work = repeat_work(inst, controller, k)

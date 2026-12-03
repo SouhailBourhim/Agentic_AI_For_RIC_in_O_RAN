@@ -42,12 +42,18 @@ def _(mo):
 
 @app.cell
 def _(mo, root):
-    from mlops.registry import champion
+    from mlops.registry import champion, version_file
+    from rl.policy import SlicePolicy as _SlicePolicy  # marimo: "_" keeps the name private to this cell
+    from sim.env import OBS_SIZE as _OBS_SIZE
 
     # Every trained model on disk (M02 rounds, M02b confirmation checkpoints), by name.
     paths = {p.stem: p for p in sorted((root / "models" / "m02").glob("*_seed*.zip"))}
     paths.update({p.stem: p for p in sorted((root / "models" / "m02b" / "confirm").glob("*_best.zip"))})
     deployed = champion()  # (name, file) of the registry's `champion`, None without a registry
+    if deployed is not None and _SlicePolicy.load(deployed[1]).n_inputs != _OBS_SIZE:
+        # Since M16 the champion (v18) reads the calibrated cell's 28 values; this notebook plays M02's cell (22
+        # values), so it shows that cell's champion, v7.
+        deployed = version_file("7")
     if deployed is not None:
         paths.setdefault(deployed[0], deployed[1])
     names = sorted(paths)

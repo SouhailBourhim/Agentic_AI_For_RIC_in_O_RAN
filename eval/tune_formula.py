@@ -22,7 +22,7 @@ from eval.harness import RunSpec, run_once
 from eval.metrics import measure_run
 from eval.sim_profiles import KPI_DELAY_TICKS, noise_std
 from eval.tune_llm_only import TUNE_SET
-from eval.validate_sim import CLOCK_OFFSET_S, served_policy
+from eval.validate_sim import CLOCK_OFFSET_S, v7_policy
 from rl import baselines
 from rl.runner import SERVED_SMOOTHING_ALPHA
 
@@ -32,7 +32,7 @@ MAX_REVISIONS = 5
 
 
 def score(revision: int, repeats: int) -> dict[str, float]:
-    llm, policy = OllamaClient(), served_policy()
+    llm, policy = OllamaClient(), v7_policy()
     per_family: dict[str, list[float]] = {}
     for (family, index), repeat in ((pair, k) for pair in TUNE_SET for k in range(repeats)):
         inst = generate(family, index)

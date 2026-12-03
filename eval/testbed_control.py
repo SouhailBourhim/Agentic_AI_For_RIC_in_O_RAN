@@ -491,14 +491,15 @@ def require_testbed_up() -> None:
         raise SystemExit(f"the testbed is down ({', '.join(down)} not running): run testbed/up.sh")
 
 
-def check_image() -> None:
-    """The container must run this code: the right capacity, the baseline and the served filter."""
+def check_image(image: str = RL_IMAGE) -> None:
+    """The container must run this code: the right capacity, the baseline and the served filter. image: M16 checks
+    two images (an earlier version and the champion)."""
     code = ("from xapps.kpm_monitor import cell_info; from rl.baselines import EqualSplitPolicy; from rl.runner import SERVED_SMOOTHING_ALPHA as a; "
             "print(cell_info().capacity_mbps, a)")
-    out = subprocess.run(["docker", "run", "--rm", "--entrypoint", "/opt/venv/bin/python", "-w", "/app", RL_IMAGE, "-c", code], capture_output=True, text=True, check=False)
+    out = subprocess.run(["docker", "run", "--rm", "--entrypoint", "/opt/venv/bin/python", "-w", "/app", image, "-c", code], capture_output=True, text=True, check=False)
     expected = f"{TESTBED_CAPACITY_MBPS} {SERVED_SMOOTHING_ALPHA}"
     if expected not in out.stdout:
-        raise SystemExit(f"{RL_IMAGE} is older than this code (expected '{expected}', got '{out.stdout.strip()}' {out.stderr[-200:]}): run xapps/rl/build.sh")
+        raise SystemExit(f"{image} is older than this code (expected '{expected}', got '{out.stdout.strip()}' {out.stderr[-200:]}): run xapps/rl/build.sh")
 
 
 def restart_testbed() -> None:

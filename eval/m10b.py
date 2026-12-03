@@ -29,7 +29,7 @@ from eval.harness import EXECUTORS, RunSpec, run_once
 from eval.m09d import bootstrap_means, guard, interval
 from eval.metrics import load_run, measure_run
 from eval.sim_profiles import KPI_DELAY_TICKS, channel_of, noise_std
-from eval.validate_sim import CLOCK_OFFSET_S, served_policy
+from eval.validate_sim import CLOCK_OFFSET_S, v7_policy
 from rl import baselines
 from rl.runner import SERVED_SMOOTHING_ALPHA
 
@@ -65,7 +65,7 @@ def play(job: tuple[Instance, str, str]) -> Path:
     delay = 0 if executor == "oracle" else KPI_DELAY_TICKS  # the oracle reads the cell itself, as in M09b
     spec = RunSpec(study, inst.name, "scripted", inst.seed, alpha=SERVED_SMOOTHING_ALPHA, delay_ticks=delay,
                    executor=executor)
-    return run_once(spec, inst.scenario(), work, served_policy() if executor == "v7" else None,
+    return run_once(spec, inst.scenario(), work, v7_policy() if executor == "v7" else None,
                     cfg=benchmark.profile_cell(inst, PROFILE), traffic=inst.traffic(noise_std()),
                     clock_offset_s=CLOCK_OFFSET_S, channel=channel_of(PROFILE, inst.seed))
 
