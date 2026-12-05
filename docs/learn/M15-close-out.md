@@ -8,7 +8,7 @@ M15 closes the project without new experiments.
   runner and the demo already look, so the demo runs the RL champion instead of the formula. It never replaces a
   policy the machine already serves.
 - `eval/plot_final.py` draws every comparison whose rule was written before its runs: 27 rows read from 12
-  committed result files, each with its interval, threshold and verdict. The same command prints them as a table.
+  committed result files (28 from 13 since M17 added C33), each with its interval, threshold and verdict. The same command prints them as a table.
 - The documents are brought up to v1.0:
   - the README and RESULTS cover M10d to M16;
   - PLAN gets a new §15 with the proposal's objectives at the end, what runs at v1.0, what became of the review's
@@ -69,6 +69,7 @@ The figure:
      [`champion_rows`](../../eval/plot_final.py#L105) adds M16: the dev benchmark (C30) and the testbed check (C31).
    - [`monitor_rows`](../../eval/plot_final.py#L120) and [`around_rows`](../../eval/plot_final.py#L143): M11b′,
      M11d, M13, M13b and M10d.
+   - [`wording_rows`](../../eval/plot_final.py#L172), added by M17: Part B's paired difference (C33).
 
    Each loader reads a committed file from [`SOURCES`](../../eval/plot_final.py#L34). It imports each threshold
    from the scorer's own module (`eval.m09d.MARGIN`, `eval.m10c.EQUIVALENCE`, `eval.m11b.PROMISE_MARGIN`, ...);
@@ -78,15 +79,15 @@ The figure:
    - M11d's D pooled per cell.
 
    Those rules are stated on exactly these differences. The verdict printed is the scorer's own boolean.
-4. **Three panels** ([`PANELS`, :174](../../eval/plot_final.py#L174)), one per question, each with its own x
-   range.
+4. **Three panels** ([`PANELS`, :183](../../eval/plot_final.py#L183)), one per question, each with its own x
+   range (a fourth, M17's, since 2026-12-05).
    - The ranges are a display choice.
    - A value outside its panel is drawn at the edge and marked "off scale"; only M13's testbed harm, −0.742, is.
    - Its number stays in the text column.
-5. **Rounding** ([`signed`, :179](../../eval/plot_final.py#L179)): three decimals, rounded half away from zero as
+5. **Rounding** ([`signed`, :189](../../eval/plot_final.py#L189)): three decimals, rounded half away from zero as
    the notes do. M09d's CSV keeps four decimals: −0.0135 becomes −0.014, as C13 quotes it.
-6. **Drawing and the table view**: [`draw_panel`](../../eval/plot_final.py#L192),
-   [`plot`](../../eval/plot_final.py#L224), [`table`](../../eval/plot_final.py#L251).
+6. **Drawing and the table view**: [`draw_panel`](../../eval/plot_final.py#L202),
+   [`plot`](../../eval/plot_final.py#L234), [`table`](../../eval/plot_final.py#L261).
 
 ## 4. How to run it and check it
 
@@ -233,6 +234,9 @@ gh release view v1.0.0
   - Every value comes from a scorer's committed output, and every threshold is imported from the scorer.
   - The four derived differences are the ones their rules are stated on.
   - The tests check that each verdict agrees with its threshold.
+- **Fourth panel (M17):** paraphrase − template on the dev loop, −0.010 [−0.029, 0.000], "not separable" (C33).
+  M17's Part A (C32) is registered but not drawn: its reading is a count of silent wrongs against 0, not a paired
+  difference.
 - **Three panels with their own scales.**
   - The effects run from −0.742 to +0.537, while the thresholds sit within ±0.05 of zero, so one axis would
     flatten every threshold.

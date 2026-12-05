@@ -33,7 +33,7 @@ DATA = Path("docs/learn/data")
 OUT = Path("docs/learn/img/M15-evidence.png")
 SOURCES = ("M09d-hypotheses.csv", "M10c-result.json", "M14-dev.json", "M11b-test.json", "M11b-testbed.json",
            "M11d-dev.json", "M13-test.json", "M13-testbed.json", "M13b-dev.json", "M10d-s1.json",
-           "M09c-selection.csv", "M16-testbed.json")
+           "M09c-selection.csv", "M16-testbed.json", "M17-summary.csv")
 
 # The kinds of evidence in CLAIMS.md. Each kind gets one of the first three categorical slots of the dataviz
 # reference palette (they pass the colour-vision checks for every pair) and its own marker, so a kind is
@@ -169,11 +169,21 @@ def around_rows() -> list[Row]:
     return rows
 
 
+def wording_rows() -> list[Row]:
+    """M17 Part B: the same dev instances played with the template wording and with paraphrases written on outside
+    sentences, LLM + RL with v18; the paired difference and the interval eval.m17 wrote, read against 0. Part A
+    (C32) is not drawn: its reading is a count of silent wrongs against 0, not a paired difference."""
+    row = {r["part"]: r for r in load("M17-summary.csv")}["loop, paraphrase minus template"]
+    return [Row("C33", "M17 B", "m09 dev, LLM + RL: paraphrase − template (M17)", "dev", float(row["value"]),
+                (float(row["low_95"]), float(row["high_95"])), (0.0,), row["reading"])]
+
+
 # (title, rows, x range). The ranges are display choices: a value outside its panel's range is drawn at the
 # edge, marked "off scale", and its number stays in the text column.
 PANELS = (("Is the chain worth it? LLM + RL against simpler controllers (M09d)", chain_rows, (-0.2, 0.62)),
           ("Is RL the right executor? RL against a formula, and other learners", executor_rows, (-0.36, 0.12)),
-          ("Around the executor: monitor, shield, offers, measured demand", around_rows, (-0.1, 0.2)))
+          ("Around the executor: monitor, shield, offers, measured demand", around_rows, (-0.1, 0.2)),
+          ("Does it hold on new wording? (M17)", wording_rows, (-0.1, 0.2)))
 
 
 def signed(x: float) -> str:

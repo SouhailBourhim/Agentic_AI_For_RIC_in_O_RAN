@@ -478,6 +478,10 @@ request reach the verifier as a wrong objective?), and Part B carries the wordin
 | Runs | `eval.m17 --calibrate`, `--extraction --final`, `--loop` | Souhail |
 | Note | `eval.m17 --table`, `eval.plot_m17`, `docs/learn/M17-generalisation.md` | me |
 
+**Done 2026-12-05** ([M17](learn/M17-generalisation.md)): Part A "silent wrongs found" (4/26 uncontested); Part B
+"not separable" (−0.010, [−0.029, 0.000]). Proposed, not built: a deterministic "done" check in reflect
+(a target under 90 % means revise) and asking back when no slice is named.
+
 ## 8. Open questions
 
 - **OCUDU (formerly the srsRAN Project) as the RAN, instead of or next to OAI (supervisor's suggestion, 2026-11-17).** Not decided. What it would change, cost and how we would decide (a timeboxed spike first): [PERSPECTIVES.md, P-1](PERSPECTIVES.md#p-1-ocudu-formerly-the-srsran-project-as-the-ran-instead-of-or-next-to-oai).

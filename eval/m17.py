@@ -28,20 +28,24 @@ import random
 import re
 import subprocess
 import time
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 
+from agent.graph import REFLECT_SCHEMA, llm_parse
 from agent.llm import DEFAULT_MODEL, OllamaClient
-from agent.prompts import PARSE_VERSION
+from agent.prompts import PARSE_VERSION, REFLECT_SYSTEM
+from agent.schema import ParsedIntent
+from agent.tools import Settings
 from eval.benchmark import outcome_of, play, work_of
 from eval.benchmark_models import ollama
 from eval.extraction import evaluate, load_intents
 from eval.generator import Instance
 from eval.interface_metrics import wilson
 from eval.m09d import bootstrap_means, interval
-from eval.m09i import PER_FAMILY, applied_objective, decision_s, median_or_blank, sample, write_csv
+from eval.m09i import PER_FAMILY, applied_objective, decision_s, intent_ids, median_or_blank, sample, write_csv
 from eval.metrics import load_run, measure_run
 from eval.spent import mark_spent, refuse_if_spent
 from eval.testbed_control import CODE_DIRS, commit, guard_final
@@ -56,6 +60,8 @@ HARVEST_LOG = INTENTS_DIR / "m17_harvest_log.jsonl"  # every candidate's decisio
 RESULTS = Path("eval/results/m17")
 DATA = Path("docs/learn/data")
 ITEMS_CSV, RUNS_CSV, SUMMARY_CSV = (DATA / f"M17-{n}.csv" for n in ("items", "runs", "summary"))
+# Post-hoc (M17 write-up, after the scored runs): where Part B's differences come from.
+REFLECT_CSV, REPEATS_CSV = DATA / "M17-reflect.csv", DATA / "M17-repeats.csv"
 SLICE_NAMES = {"embb": "eMBB", "urllc": "URLLC", "be": "best effort"}
 
 MODEL = DEFAULT_MODEL  # the served model (qwen3:8b since M04b); its digest is recorded with every result
@@ -579,6 +585,7 @@ def run_rows() -> list[dict]:
                              "frame_source": frames.get((inst.name, k), "") if wording == "paraphrase" else "",
                              "intent_met": row["intent_met"], "reaction_s": row.get("reaction_s", ""),
                              "decision_s": decision_s(events, intent.text), "objective": applied_objective(events, intent.text),
+                             "importance": applied_importance(events, intent.text),
                              "outcome": outcome_of(events, intent.text), "calls": side["usage"]["calls"],
                              "llm_s": side["usage"]["seconds"], "policy": side["policy"], "text": intent.text})
     return rows
@@ -626,16 +633,200 @@ def loop_summary(rows: list[dict]) -> list[dict]:
         out.append({"part": "loop, same objective applied", "group": "proposed",
                     "value": round(sum(a == b and a != "" for a, b in pairs) / len(pairs), 4), "n": len(pairs),
                     "what": f"{sum(a == b and a != '' for a, b in pairs)} of {len(pairs)} intents: the paraphrase's first "
-                            f"accepted objective equals the template's ({sum(b == '' for _, b in pairs)} paraphrases "
-                            f"had none applied)"})
+                            f"accepted objective has the template's targets, bound and duration (weights not compared; "
+                            f"{sum(b == '' for _, b in pairs)} paraphrases had none applied)"})
+    weights = {(r["wording"], r["instance"], r["intent"]): r.get("importance") for r in rows}
+    same = [weights[k] == weights[("paraphrase",) + k[1:]] for k in weights
+            if k[0] == "template" and ("paraphrase",) + k[1:] in weights and weights[k] is not None]
+    if same:
+        out.append({"part": "loop, same weights applied", "group": "proposed", "value": round(sum(same) / len(same), 4),
+                    "n": len(same), "what": f"{sum(same)} of {len(same)} intents: the first accepted objective's "
+                                            f"importance weights equal the template's (post-hoc)"})
+    return out
+
+
+# ---------------------------------------------------------------- post-hoc: where Part B's differences come from
+
+
+def applied_importance(events: list[dict], text: str) -> str:
+    """The importance weights of the first objective the verifier accepted for this intent, as canonical JSON ('' if
+    none). M09i's applied_objective compares targets, bound and duration only; a parsed priority shows up here."""
+    ids = intent_ids(events, text)
+    for e in events:
+        d = e["data"]
+        if (e["event"] == "agent_step" and e["intent_id"] in ids and d.get("node") == "act"
+                and d.get("tool") == "set_rl_objective" and d.get("verifier", {}).get("accepted")):
+            weights = d["arguments"].get("importance") or {}
+            return json.dumps({k: float(v) for k, v in sorted(weights.items())})
+    return ""
+
+
+GOOD_ENOUGH = Settings().good_enough  # 0.9: the no-LLM path's threshold (agent/graph.py:397 writes it as 0.9)
+OVERRIDE_REASON = f"every target met at least {GOOD_ENOUGH:.0%} of the time"  # agent/graph.py:413: the agent's
+# reason when it turned the model's "revise" into "done"
+NO_VALID_REFLECTION = "no valid reflection; keeping the objective"
+UNRELATED = [{"role": "user", "content": "Say hello in one word."}]  # sent before every second repeat
+
+
+def reflect_rule(compliance: dict[str, float]) -> str:
+    """The decision the agent's no-LLM path takes (agent/graph.py, reflect): revise when a target is met less often
+    than good_enough. With an LLM, only the opposite case is overridden (revise with every target met -> done)."""
+    return "revise" if any(v < GOOD_ENOUGH for v in compliance.values()) else "done"
+
+
+def model_decision(logged: dict) -> str:
+    """What the model said, from a logged reflect step: the log keeps the agent's decision, after its override."""
+    if logged["reason"] == OVERRIDE_REASON:
+        return "revise"
+    if logged["reason"] == NO_VALID_REFLECTION:
+        return "invalid"
+    return logged["decision"]
+
+
+def reflect_prompt(text: str, compliance: dict[str, float], observe_s: float) -> str:
+    """The reflect step's user prompt, as agent/graph.py:401 writes it: the compliance in the order the agent built it
+    (agent/tools.py, slices then the latency bound), not sorted."""
+    return f"Operator request: {text}\nCompliance over the last {observe_s:g} s: {json.dumps(compliance)}"
+
+
+def played_events(inst: Instance, wording: str, texts: dict[tuple[str, int], str]) -> tuple[Instance, list[dict]] | None:
+    """One Part B run's instance as played and its event log (None if the run isn't on disk)."""
+    played = inst if wording == "template" else paraphrased(inst, texts)
+    if not side_file(played, wording).exists():
+        return None
+    return played, load_run(side_file(played, wording).parent)[1]
+
+
+def reflect_rows() -> list[dict]:
+    """Every reflection the model made in Part B's runs, against the rule. 'revision limit reached' is the agent's
+    decision, not the model's, and is left out. The compliance keeps the run's key order: it is the prompt's text."""
+    texts = load_paraphrases()
+    rows = []
+    for inst in sample():
+        for wording in WORDINGS:
+            run = played_events(inst, wording, texts)
+            for e in run[1] if run else []:
+                d = e["data"]
+                if e["event"] != "agent_step" or d.get("node") != "reflect" or d["reason"] == "revision limit reached":
+                    continue
+                rule, model = reflect_rule(d["compliance"]), model_decision(d)
+                rows.append({"instance": inst.name, "wording": wording, "intent_id": e["intent_id"],
+                             "backend_t": e["ts_backend"], "compliance": json.dumps(d["compliance"]), "rule": rule,
+                             "model": model, "applied": d["decision"], "agrees": rule == model, "reason": d["reason"]})
+    return rows
+
+
+def reflect_summary(rows: list[dict]) -> list[dict]:
+    """Per wording, how often the model's own reflection agrees with the rule, and how often it said done with a
+    target missed (the case the agent does not override)."""
+    out = []
+    for wording in WORDINGS:
+        mine = [r for r in rows if r["wording"] == wording]
+        if mine:
+            k = sum(r["agrees"] for r in mine)
+            missed = sum(r["rule"] == "revise" and r["model"] == "done" for r in mine)
+            out.append({"part": f"model's reflection agrees with the {GOOD_ENOUGH:.0%} rule", "group": wording,
+                        "value": round(k / len(mine), 4), "k": k, "n": len(mine),
+                        "what": f"post-hoc; the model's decision before the agent's override; {missed} said done "
+                                f"with a target missed"})
+    return out
+
+
+def facts_key(facts: ParsedIntent | dict | None) -> str:
+    """A parse reply in the fields the objective is built from, as canonical JSON ('invalid' for no valid reply).
+    Takes a ParsedIntent or the facts dict a run logged, so the two compare as text."""
+    if facts is None:
+        return "invalid"
+    d = facts if isinstance(facts, dict) else facts.model_dump()
+    keep = {f: d[f] for f in ("understood", "priority", "max_latency_ms", "duration_s", "min_thr_mbps")}
+    return json.dumps(keep, sort_keys=True)
+
+
+def differing_instances(rows: list[dict]) -> list[str]:
+    """The instances where some intent's intent met differs between the two wordings."""
+    met = {(r["wording"], r["instance"], r["intent"]): r["intent_met"] for r in rows}
+    return sorted({i for (w, i, k), v in met.items() if w == "template" and ("paraphrase", i, k) in met
+                   and abs(v - met[("paraphrase", i, k)]) > 1e-9})
+
+
+def repeat(llm: OllamaClient, times: int, call: Callable[[OllamaClient], str]) -> collections.Counter:
+    """`call(llm)` `times` times, an unrelated prompt before every second one, so the server's cache changes in
+    between (eval/llm_repeat.py sends one only at the start). Counts the replies."""
+    seen = collections.Counter()
+    for n in range(times):
+        if n % 2:
+            llm.chat(UNRELATED)
+        seen[call(llm)] += 1
+    return seen
+
+
+def reflect_reply(llm: OllamaClient, user: str) -> str:
+    """The decision of one reflect call, as agent/graph.py's reflect sends it ('invalid' for no valid reply)."""
+    reply = llm.chat([{"role": "system", "content": REFLECT_SYSTEM}, {"role": "user", "content": user}],
+                     schema=REFLECT_SCHEMA)
+    try:
+        return json.loads(reply.content)["decision"]
+    except (ValueError, KeyError, TypeError):
+        return "invalid"
+
+
+def repeat_row(name: str, wording: str, intent: int | None, intent_id: str, step: str, text: str, logged: str,
+               seen: collections.Counter) -> dict:
+    """One resent call's row: what the run logged, the replies counted, and whether they are that one reply only."""
+    return {"instance": name, "wording": wording, "intent": "" if intent is None else intent, "intent_id": intent_id,
+            "step": step, "text": text, "logged": logged,
+            "replies": json.dumps(dict(seen), sort_keys=True), "distinct": len(seen),
+            "matches_logged": set(seen) == {logged}}
+
+
+def repeat_run(llm: OllamaClient, times: int, name: str, wording: str, played: Instance, events: list[dict],
+               reflects: list[dict], observe_s: float) -> list[dict]:
+    """One run's parses (each intent's text) and the model's reflections, each sent `times` times."""
+    parsed = {e["intent_id"]: e["data"]["facts"] for e in events
+              if e["event"] == "agent_step" and e["data"].get("node") == "parse"}
+    received = {e["intent_id"]: e["data"]["text"] for e in events if e["event"] == "received"}
+    out = []
+    for k, intent in enumerate(played.intents):
+        first = intent_ids(events, intent.text)[0]
+        seen = repeat(llm, times, lambda m, text=intent.text: facts_key(llm_parse(m, text)[0]))
+        out.append(repeat_row(name, wording, k, first, "parse", intent.text, facts_key(parsed.get(first)), seen))
+    for r in reflects:
+        text = received[r["intent_id"]]
+        user = reflect_prompt(text, json.loads(r["compliance"]), observe_s)
+        seen = repeat(llm, times, lambda m, u=user: reflect_reply(m, u))
+        out.append(repeat_row(name, wording, None, r["intent_id"], "reflect", text, r["model"], seen))
+    return out
+
+
+def repeat_calls(times: int = 10, llm: OllamaClient | None = None, observe_s: float | None = None) -> list[dict]:
+    """Post-hoc, live: in each instance whose intent met differs, send again every parse and every model reflection
+    of both runs `times` times, and count the replies. One reply each time, the one the run logged: the difference
+    comes from the wording, not from the server."""
+    if llm is None:
+        check_model()
+        llm = OllamaClient(model=MODEL)
+    observe_s = Settings().observe_s if observe_s is None else observe_s
+    reflects = collections.defaultdict(list)
+    for r in reflect_rows():
+        reflects[(r["instance"], r["wording"])].append(r)
+    texts = load_paraphrases()
+    out = []
+    for name in differing_instances(run_rows()):
+        inst = next(i for i in sample() if i.name == name)
+        for wording in WORDINGS:
+            played, events = played_events(inst, wording, texts)
+            out += repeat_run(llm, times, name, wording, played, events, reflects[(name, wording)], observe_s)
+    write_csv(REPEATS_CSV, out)
     return out
 
 
 def table() -> list[dict]:
+    """Every M17 table from the results on disk (docs/learn/data/M17-*.csv); returns the summary rows."""
     items = item_rows() if GENERAL.exists() else []
     runs = run_rows()
-    summary = (parse_summary(items) if items else []) + loop_summary(runs)
-    for path, data in ((ITEMS_CSV, items), (RUNS_CSV, runs), (SUMMARY_CSV, summary)):
+    reflects = reflect_rows()
+    summary = (parse_summary(items) if items else []) + loop_summary(runs) + reflect_summary(reflects)
+    for path, data in ((ITEMS_CSV, items), (RUNS_CSV, runs), (SUMMARY_CSV, summary), (REFLECT_CSV, reflects)):
         if data:
             write_csv(path, data)
     return summary
@@ -651,6 +842,8 @@ def main() -> None:
     parser.add_argument("--loop", action="store_true", help="part B, the paraphrase replay")
     parser.add_argument("--limit", type=int, help="--loop: instances per family (default all 5)")
     parser.add_argument("--table", action="store_true")
+    parser.add_argument("--repeat-calls", type=int, metavar="N",
+                        help="post-hoc, live: resend the parses and reflections of the differing instances N times")
     args = parser.parse_args()
     checks = []
     if args.check_set:
@@ -675,6 +868,10 @@ def main() -> None:
     if args.table:
         for row in table():
             print(row)
+    if args.repeat_calls:
+        for row in repeat_calls(args.repeat_calls):
+            print(row["instance"], row["wording"], row["intent"], row["step"], "matches logged:", row["matches_logged"],
+                  row["replies"])
 
 
 if __name__ == "__main__":

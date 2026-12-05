@@ -149,7 +149,7 @@ a number its source doesn't is refused.
 **Licences.** This repository is under Apache-2.0, but the M17 data files keep their sources'
 terms. Stack Exchange posts are under CC BY-SA (2.5, 3.0 or 4.0, given per row) and name their
 author and link: `m17_sources.jsonl`, `m17_general.jsonl`, `m17_paraphrase.jsonl` and the tables
-that copy their text (`docs/learn/data/M17-items.csv`, `M17-runs.csv`) are shared under the same
+that copy their text (`docs/learn/data/M17-items.csv`, `M17-runs.csv`, `M17-repeats.csv`) are shared under the same
 CC BY-SA terms for the rows that come from them. The arXiv quotations are short
 citations (CC BY 4.0 for 2504.13589); the Contract-based dataset is Apache-2.0; ORION, Lumi and
 forum.hardware.fr state no licence, so only short cited quotations are used, with the author's

@@ -156,6 +156,11 @@ benchmark with seven controllers and a simulator calibrated against 72 testbed r
   cell's recipe passed a fresh held-out test on all 5 seeds (SAC on 2) and beat v7 on dev (0.887 against
   0.791 goal met), so the gate made it champion v18. On the real cell, paired with v7 on S1–S3, it does
   as well (medians +0.003, 0.000, +0.010).
+- **Wording from elsewhere** ([M17](docs/learn/M17-generalisation.md)): on 28 requests other people
+  wrote (forums, papers, datasets; externally sourced but Claude-curated), the parse step handed the
+  verifier a wrong objective on 4 of 26 uncontested items: with no slice named, the model picks one
+  instead of asking back (3), and a slice named as the object of a guarantee becomes a priority (1). On 37 reworded loop intents the loop is not separable from the template
+  wording (−0.010 [−0.029, 0.000]); the three instances that differ trace to the reflect and parse steps.
 - **Limits.** One cell, simulated radio channel, one phone per slice, delay measured at the radio
   link layer (not end to end). On the real cell, the controller is told each slice's offered
   traffic rate by the traffic script by default; M10d showed it can run on the base station's own
@@ -329,12 +334,13 @@ core, gNB, nrUE), **FlexRIC**, C xApps, **Docker**, on WSL2 with an RTX 5070 lap
 | M11b | Runtime monitor with formula fallback | Done: first trigger (N s in a row) failed its rule twice; M11b′ (k of 20 s, stated targets, per intent) passed on a fresh split once: A and B hold in every family, m10 0.751 → 0.841 (formula 0.815), m09 0.786 → 0.933 (0.943); testbed S3, 3 paired repeats: met +0.174 (median) over LLM + RL without it; [note](docs/learn/M11b-runtime-monitor.md) |
 | M11d | Shielded RL: URLLC floored at the formula's share under a latency bound, RL splits the rest | Done, reported not served: alone it beats both executors on m10 dev (0.857 vs RL 0.766, formula 0.826; F3 fixed), but adds only +0.007 over the served monitor (rule: 0.01); [note](docs/learn/M11d-shielded-rl.md) |
 | M11c | Threat model: who can reach what, each threat with its tests, residual risks stated | Done: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md), 21 threats / 9 residual risks (24 / 10 at v1.0); a corrupt policy row no longer ends the runner |
-| M12 | Presentable: one-command demo, claims table, notes index, licence | Done: `uv run python -m demo` in ~30 s with no GPU or LLM; [docs/CLAIMS.md](docs/CLAIMS.md), 23 claims (31 after M16) |
+| M12 | Presentable: one-command demo, claims table, notes index, licence | Done: `uv run python -m demo` in ~30 s with no GPU or LLM; [docs/CLAIMS.md](docs/CLAIMS.md), 23 claims (33 after M17) |
 | M13 | The verifier answers a rejection with what would fit (an offer) | Done; sim (scripted, fresh split once, and LLM): delivered 0.848 → 0.954, guarantee in force unchanged; testbed S3: the guarantee in force fell 0.96 → 0.22 (the verifier ignores load), so offers are off by default, M13b next; [note](docs/learn/M13-rejection-offer.md) |
 | M13b | The verifier sizes a latency bound from the traffic | Closed, negative: pre-registered, dev failed (guarantee in force 0.930 vs 0.966 rejected, M13's offer 0.418; gain +0.026); switches off; [note](docs/learn/M13b-load-aware-bound.md) |
 | M14 | Other RL learners (SAC, TQC, CrossQ, PPO) against TD3 on M10c′'s recipe | Done, dev only: SAC better than TD3 (+0.022, inside the ±0.05 margin), TQC/CrossQ equivalent, PPO worse; best learner still "formula better" (−0.026); no M14b; [note](docs/learn/M14-algorithms.md) |
 | M15 | Close-out: final evidence archive, the champion's weights as a release asset, every registered comparison in one figure, docs brought up to date | Done (tagged v1.0.0 after M17): `uv run python -m mlops.fetch` installs champion v18; [note](docs/learn/M15-close-out.md) |
 | M16 | The served learner: SAC and TQC try for champion through the gate | Done: TQC passes the fresh held-out split on 5/5 seeds (SAC 2/5), beats v7 on dev (0.887 against 0.791) and is champion v18; on the testbed equal to v7 (S1 +0.003, S2 0.000, S3 +0.010); [note](docs/learn/M16-champion-learners.md) |
+| M17 | Operator wording the agent was never tuned on: 28 outside requests (Part A) and 37 paraphrases in the loop (Part B), pre-registered | Done: A "silent wrongs found" (4/26 uncontested: a slice picked when none is named); B "not separable" (−0.010 [−0.029, 0.000]); differences traced to reflect (2) and parse (1); [note](docs/learn/M17-generalisation.md) |
 
 </details>
 

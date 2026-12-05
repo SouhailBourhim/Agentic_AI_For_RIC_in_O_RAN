@@ -84,6 +84,12 @@
    "commit": "228a60d",
    "result_file": "runs/m16/test_result.json",
    "note": "10 models, min_share 0.05"
+  },
+  "m17/general": {
+   "date": "2026-12-05",
+   "commit": "18e128d",
+   "result_file": "eval/results/m17/extraction",
+   "note": "prompt v2, qwen3:8b, 5 repeats"
   }
  }
 }

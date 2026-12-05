@@ -247,12 +247,27 @@ comparison to a simulator calibrated against the testbed, with generated scenari
   run-to-run noise: v18 does as well as v7 there. A weak cell on the first pass meant 8 of 9 pairs
   were replayed once, as registered.
 
+## Wording the agent was never tuned on (M17)
+
+- **Outside requests, parse step** ([M17](learn/M17-generalisation.md)): 28 sentences other people wrote (Stack
+  Exchange, arXiv papers, intent datasets, a French forum; 6 translated by Nemotron), kept verbatim under closed edits,
+  labelled blind, scored once with qwen3:8b. Only 1 of 28 fits the objective; the others ask for per-client shares,
+  uplink, device counts, reliability, or name no slice. Registered reading: **silent wrongs found**, 4 of 26
+  uncontested items (Wilson 6–34 %): with no slice named the model picks one instead of asking back, and a slice named
+  as the object of a guarantee becomes a priority. Forum sentences: 11/11 right.
+- **Reworded intents, whole loop**: M09i's 25 dev instances, template against 37 paraphrases, LLM + RL with v18.
+  Paraphrase − template intent met −0.010, 95 % [−0.029, 0.000]: **not separable**, on the edge. The objective's
+  targets, bound and duration were the same in 37/37. Post-hoc: the three instances that differ are reproducible
+  wording effects (each call resent 10 times, one reply): twice the reflect step called a missed target met, once the parse
+  added a priority.
+
 ## Limits to keep in mind
 
 - One cell, RF simulation (a clean channel on the testbed, a simulated channel in M10), one UE per
   slice.
 - Latency is the RLC delay reported by the gNB, not end to end.
-- The intents were written and annotated by one author; 20 held-out texts give a wide interval.
+- The intents were written and annotated by one author; 20 held-out texts give a wide interval. M17's outside
+  texts are externally sourced but Claude-curated, and only 1 of 28 fits the objective.
 - The measured demand is what arrives at PDCP, not what is queued, and only S1 ran on it.
 - Every comparison of RL with a hand-written executor behind the same chain went to the formula
   (C14, C16, C19), with any of five learners (C29, dev only). The RL policy's value is over static

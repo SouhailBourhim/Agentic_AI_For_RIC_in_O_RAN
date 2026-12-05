@@ -6,7 +6,7 @@ import json
 import numpy as np
 import pytest
 
-from agent.llm import FakeLLM
+from agent.llm import FakeLLM, tool_call
 from eval import m17 as M
 from eval import m17_harvest as H
 from eval.m09i import sample
@@ -391,3 +391,111 @@ def test_a_question_without_a_licence_is_skipped_and_rounds_share_the_seen_quest
     first = H.candidates([("s", "q1", reply(ask, first_id=7))], seen)
     again = H.candidates([("s", "q2", reply(ask, ask, first_id=7))], seen)
     assert [r["question_id"] for r in first] == [7] and [r["question_id"] for r in again] == [8]
+
+
+# ---------------------------------------------------------------- post-hoc: where Part B's differences come from
+
+
+def act_event(intent_id: str, importance: dict, accepted: bool = True) -> dict:
+    return {"event": "agent_step", "intent_id": intent_id, "data": {
+        "node": "act", "tool": "set_rl_objective", "verifier": {"accepted": accepted},
+        "arguments": {"importance": importance, "min_thr_mbps": {"embb": 28}, "duration_s": 180}}}
+
+
+def test_the_applied_weights_are_the_first_accepted_objectives() -> None:
+    events = [{"event": "received", "intent_id": "i1", "data": {"text": "t"}},
+              act_event("i1", {"embb": 9}, accepted=False), act_event("i1", {"embb": 8, "be": 3}),
+              act_event("i1", {"embb": 1})]
+    assert M.applied_importance(events, "t") == json.dumps({"be": 3.0, "embb": 8.0})
+    assert M.applied_importance(events, "another text") == ""
+    assert M.applied_importance([events[0], act_event("i1", {})], "t") == "{}"  # default weights
+
+
+def test_the_same_weights_row_compares_the_applied_importance() -> None:
+    rows = [loop_row("a", "template", 0, 1.0) | {"importance": "{}"},
+            loop_row("a", "paraphrase", 0, 1.0) | {"importance": '{"embb": 8.0}'},
+            loop_row("b", "template", 0, 1.0) | {"importance": "{}"},
+            loop_row("b", "paraphrase", 0, 1.0) | {"importance": "{}"}]
+    summary = {r["part"]: r for r in M.loop_summary(rows)}
+    assert summary["loop, same objective applied"]["value"] == 1.0  # targets alike...
+    assert summary["loop, same weights applied"]["value"] == 0.5  # ...but a's paraphrase favoured eMBB
+    assert "loop, same weights applied" not in {r["part"] for r in M.loop_summary([loop_row("a", "template", 0, 1.0)])}
+
+
+def test_the_reflect_rule_revises_below_good_enough() -> None:
+    assert M.reflect_rule({"be_min_thr": 0.85}) == "revise"
+    assert M.reflect_rule({"urllc_min_thr": 1.0, "urllc_latency": 0.9}) == "done"
+
+
+def test_the_reflect_summary_counts_a_done_with_a_target_missed() -> None:
+    rows = [{"wording": "template", "rule": "revise", "model": "revise", "agrees": True},
+            {"wording": "paraphrase", "rule": "revise", "model": "done", "agrees": False},
+            {"wording": "paraphrase", "rule": "done", "model": "done", "agrees": True}]
+    out = {r["group"]: r for r in M.reflect_summary(rows)}
+    assert (out["template"]["k"], out["template"]["n"]) == (1, 1)
+    assert (out["paraphrase"]["k"], out["paraphrase"]["n"]) == (1, 2) and "1 said done" in out["paraphrase"]["what"]
+
+
+def test_the_model_s_decision_is_read_before_the_agent_s_override() -> None:
+    assert M.model_decision({"decision": "done", "reason": "every target met at least 90% of the time"}) == "revise"
+    assert M.model_decision({"decision": "done", "reason": M.NO_VALID_REFLECTION}) == "invalid"
+    assert M.model_decision({"decision": "done", "reason": "targets met"}) == "done"
+
+
+def test_the_reflect_prompt_is_the_one_the_agent_sends(ric_db, tiny_policy_file) -> None:
+    from conftest import run_agent, start_cell
+    from store.events import read_events
+
+    cell = start_cell(ric_db, tiny_policy_file)
+    cell.run(10)
+    facts = json.dumps({"understood": True, "clarification": None, "priority": None,
+                        "min_thr_mbps": {"embb": None, "urllc": 5.0, "be": None}, "max_latency_ms": 50.0,
+                        "duration_s": 600.0})
+    objective = tool_call("set_rl_objective", importance={}, min_thr_mbps={"embb": None, "urllc": 5.0, "be": None},
+                          max_latency_ms=50.0, duration_s=600.0)
+    llm = FakeLLM([facts, objective, json.dumps({"decision": "done", "reason": "met"})])
+    text = "URLLC: 5 Mb/s under 50 ms for 10 minutes"
+    run_agent(ric_db, text, "eval", llm=llm, runner=cell, observe_s=5.0, max_revisions=1)
+    logged = [e["data"] for e in read_events() if e["event"] == "agent_step" and e["data"]["node"] == "reflect"][0]
+    assert list(logged["compliance"]) == ["urllc_min_thr", "urllc_latency"]  # two keys, not in sorted order
+    sent = llm.requests[-1]["messages"][-1]["content"]
+    assert M.reflect_prompt(text, logged["compliance"], 5.0) == sent
+
+
+def test_repeat_run_resends_each_parse_and_reflection_and_compares_with_the_log() -> None:
+    inst = sample(1)[0]
+    events, script, times = [], [], 2
+    for k, intent in enumerate(inst.intents):
+        iid = f"i{k}"
+        facts = {"understood": True, "clarification": None, "priority": None,
+                 "min_thr_mbps": {"embb": float(k + 1), "urllc": None, "be": None}, "max_latency_ms": None,
+                 "duration_s": 300.0}
+        events += [{"event": "received", "intent_id": iid, "data": {"text": intent.text}},
+                   {"event": "agent_step", "intent_id": iid, "data": {"node": "parse", "facts": facts}}]
+        script += [json.dumps(facts), "hello", json.dumps(facts)]
+    reflects = [{"intent_id": "i0", "compliance": json.dumps({"be_min_thr": 0.85, "be_latency": 1.0}), "model": "done"}]
+    script += [json.dumps({"decision": "done", "reason": "r"}), "hello", json.dumps({"decision": "revise", "reason": "r"})]
+    llm = FakeLLM(script)
+    rows = M.repeat_run(llm, times, inst.name, "template", inst, events, reflects, observe_s=20.0)
+    assert [r["step"] for r in rows] == ["parse"] * len(inst.intents) + ["reflect"]
+    assert all(r["matches_logged"] and r["distinct"] == 1 for r in rows[:-1])
+    assert (rows[-1]["matches_logged"], rows[-1]["distinct"]) == (False, 2)  # one reply differed: noise, not wording
+    assert '{"be_min_thr": 0.85, "be_latency": 1.0}' in llm.requests[-1]["messages"][-1]["content"]  # the run's order
+
+
+def test_only_instances_whose_intent_met_differs_are_resent() -> None:
+    rows = [loop_row("a", "template", 0, 1.0), loop_row("a", "paraphrase", 0, 1.0),
+            loop_row("b", "template", 1, 0.8), loop_row("b", "paraphrase", 1, 0.5),
+            loop_row("c", "template", 0, 0.3)]  # no paraphrase run: nothing to compare
+    assert M.differing_instances(rows) == ["b"]
+
+
+def test_a_parse_reply_is_compared_on_the_fields_the_objective_is_built_from() -> None:
+    from agent.schema import ParsedIntent
+
+    facts = ParsedIntent.model_validate({"understood": True, "clarification": None, "priority": "embb",
+                                         "min_thr_mbps": {"embb": 28, "urllc": None, "be": None},
+                                         "max_latency_ms": None, "duration_s": 180})
+    other = facts.model_copy(update={"priority": None})
+    assert M.facts_key(facts) != M.facts_key(other) and M.facts_key(None) == "invalid"
+    assert json.loads(M.facts_key(facts))["min_thr_mbps"]["embb"] == 28

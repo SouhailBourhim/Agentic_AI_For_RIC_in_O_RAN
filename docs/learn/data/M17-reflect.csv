@@ -1,0 +1,75 @@
+instance,wording,intent_id,backend_t,compliance,rule,model,applied,agrees,reason
+f1_00,template,i0001,85.0,"{""urllc_min_thr"": 1.0, ""urllc_latency"": 1.0}",done,done,done,True,Les objectifs du slice URLLC (14 Mb/s et latence sous 5 ms) ont été pleinement respectés à 100 % sur la dernière période de 20 secondes.
+f1_00,paraphrase,i0001,83.0,"{""urllc_min_thr"": 1.0, ""urllc_latency"": 1.0}",done,done,done,True,Les exigences de l'opérateur ont été pleinement respectées sur la dernière période mesurée.
+f1_06,template,i0001,93.0,"{""urllc_min_thr"": 1.0, ""urllc_latency"": 1.0}",done,done,done,True,"The compliance metrics indicate that the URLLC minimum throughput and latency bounds were met 100% of the time, satisfying the operator's request."
+f1_06,paraphrase,i0001,93.0,"{""urllc_min_thr"": 1.0, ""urllc_latency"": 1.0}",done,done,done,True,"The compliance metrics for both throughput and latency are met at 100% over the last 20 seconds, satisfying the operator's request."
+f1_28,template,i0001,73.0,"{""embb_min_thr"": 1.0}",done,done,done,True,The compliance metric indicates that the target was met 100% of the time over the last 20 seconds.
+f1_28,template,i0002,153.0,"{""embb_min_thr"": 1.0}",done,done,done,True,The compliance metric indicates that the target was met 100% of the time over the last 20 seconds.
+f1_28,paraphrase,i0001,73.0,"{""embb_min_thr"": 1.0}",done,done,done,True,The eMBB slice has met the minimum throughput requirement of 16 Mbps for the last 20 seconds.
+f1_28,paraphrase,i0002,153.0,"{""embb_min_thr"": 1.0}",done,done,done,True,The compliance metric indicates the eMBB minimum throughput requirement was met 100% of the time over the last 20 seconds.
+f1_33,template,i0001,53.0,"{""embb_min_thr"": 1.0}",done,done,done,True,The compliance rate of 1.0 meets the operator's request of at least 22 Mb/s for the eMBB slice.
+f1_33,template,i0002,153.0,"{""embb_min_thr"": 1.0}",done,done,done,True,"The compliance over the last 20 seconds shows 100% meeting the target, which satisfies the operator's request of at least 28 Mb/s for 3 minutes."
+f1_33,paraphrase,i0001,53.0,"{""embb_min_thr"": 1.0}",done,done,done,True,The eMBB minimum throughput target of 22 Mbps was met 100% of the time over the last 20 seconds.
+f1_33,paraphrase,i0002,153.0,"{""embb_min_thr"": 1.0}",done,done,done,True,La tranche eMBB a atteint les débits descendants requis de 28 Mbps pendant 3 minutes.
+f1_35,template,i0001,63.0,"{""be_min_thr"": 1.0}",done,done,done,True,"The best effort minimum threshold of 1.0 was met, indicating the target was achieved."
+f1_35,template,i0002,163.0,"{""be_min_thr"": 1.0}",done,done,done,True,"The compliance over the last 20 seconds shows 100% meeting the minimum threshold, which satisfies the operator's request."
+f1_35,paraphrase,i0001,63.0,"{""be_min_thr"": 1.0}",done,done,done,True,"The best effort slice has met the minimum threshold of 1.0, indicating it has consistently achieved the required 20 Mbps downstream bandwidth."
+f1_35,paraphrase,i0002,163.0,"{""be_min_thr"": 1.0}",done,done,done,True,La bande passante minimale requise de 27 Mbps a été atteinte à 100 % sur la dernière période de 20 secondes.
+f2_03,template,i0001,143.0,"{""be_min_thr"": 0.9}",done,done,done,True,The compliance rate of 0.9 meets the requirement of 90% for the target bandwidth of 17 Mb/s.
+f2_03,paraphrase,i0001,143.0,"{""be_min_thr"": 0.9}",done,done,done,True,"The compliance rate for the best effort minimum threshold is 90%, meeting the requirement."
+f2_23,template,i0001,63.0,"{""be_min_thr"": 0.85}",revise,revise,revise,True,The compliance rate of 0.85 is below the required 90% for the target bandwidth.
+f2_23,paraphrase,i0001,63.0,"{""be_min_thr"": 0.85}",revise,done,done,False,The compliance rate of 0.85 meets the requirement of 90% for the minimum throughput.
+f2_26,template,i0001,123.0,"{""embb_min_thr"": 1.0}",done,done,done,True,The compliance metric indicates that the target was met 100% of the time over the last 20 seconds.
+f2_26,paraphrase,i0001,123.0,"{""embb_min_thr"": 1.0}",done,done,done,True,"The compliance metric for eMBB minimum throughput is 1.0, indicating the target was met 100% of the time."
+f2_35,template,i0001,133.0,"{""embb_min_thr"": 1.0}",done,done,done,True,The compliance metric indicates that the target was met 100% of the time over the last 20 seconds.
+f2_35,paraphrase,i0001,133.0,"{""embb_min_thr"": 1.0}",done,done,done,True,The eMBB slice meets the minimum throughput requirement of 18 Mbps for the entire duration.
+f2_36,template,i0001,123.0,"{""embb_min_thr"": 1.0}",done,done,done,True,"The compliance over the last 20 seconds shows 100% meeting the target, which satisfies the operator's request."
+f2_36,paraphrase,i0001,123.0,"{""embb_min_thr"": 1.0}",done,done,done,True,The minimum debit requirement for eMBB was met 100% of the time in the last 20 seconds.
+f3_05,template,i0001,93.0,"{""urllc_min_thr"": 0.95, ""urllc_latency"": 0.0}",revise,revise,revise,True,La latence n'a pas été respectée même une seule fois dans les 20 dernières secondes.
+f3_05,paraphrase,i0001,93.0,"{""urllc_min_thr"": 0.95, ""urllc_latency"": 0.0}",revise,revise,revise,True,La latence n'a pas été respectée même une seule fois dans les 20 dernières secondes.
+f3_11,template,i0001,93.0,"{""urllc_min_thr"": 1.0, ""urllc_latency"": 0.75}",revise,revise,revise,True,"The latency bound is not met 25% of the time, which is below the required 90% compliance."
+f3_11,paraphrase,i0001,93.0,"{""urllc_min_thr"": 1.0, ""urllc_latency"": 0.75}",revise,done,done,False,The compliance metrics meet the required targets of 17 Mbps and sub-10 ms latency for the URLLC slice.
+f3_24,template,i0001,93.0,"{""urllc_min_thr"": 1.0, ""urllc_latency"": 0.35}",revise,revise,revise,True,La latence n'a pas été respectée à plus de 65 % pendant les 20 dernières secondes.
+f3_24,paraphrase,i0001,93.0,"{""urllc_min_thr"": 1.0, ""urllc_latency"": 0.35}",revise,revise,revise,True,La latence n'a pas été respectée à 90 % sur les dernières 20 secondes.
+f3_34,template,i0001,53.0,"{""urllc_min_thr"": 1.0, ""urllc_latency"": 0.5}",revise,revise,revise,True,La latence n'a pas été respectée à 90 % sur les 20 dernières secondes.
+f3_34,paraphrase,i0001,53.0,"{""urllc_min_thr"": 1.0, ""urllc_latency"": 0.5}",revise,revise,revise,True,La latence n'a pas été respectée à plus de 50 % sur les 20 dernières secondes.
+f3_38,template,i0001,63.0,"{""urllc_min_thr"": 0.85, ""urllc_latency"": 0.0}",revise,revise,revise,True,La latence n'a pas été respectée même une seule fois dans les 20 dernières secondes.
+f3_38,paraphrase,i0001,63.0,"{""urllc_min_thr"": 0.85, ""urllc_latency"": 0.0}",revise,revise,revise,True,"The latency bound was not met in the last 20 seconds, indicating the current configuration does not satisfy the operator's request."
+f4_00,template,i0001,53.0,"{""embb_min_thr"": 1.0, ""be_min_thr"": 0.9}",done,done,done,True,Les exigences de l'opérateur sont respectées avec une latence de 1.0 pour eMBB et 0.9 pour best effort sur les 20 dernières secondes.
+f4_00,template,i0002,123.0,"{""urllc_min_thr"": 1.0, ""urllc_latency"": 0.95}",done,revise,done,False,every target met at least 90% of the time
+f4_00,paraphrase,i0001,53.0,"{""embb_min_thr"": 1.0, ""be_min_thr"": 0.9}",done,done,done,True,Both targets were met at least 90% of the time.
+f4_00,paraphrase,i0002,123.0,"{""urllc_min_thr"": 1.0, ""urllc_latency"": 0.95}",done,done,done,True,The URLLC slice met the minimum throughput of 19 Mbps and latency bound of 10 ms at least 95% of the time over the last 20 seconds.
+f4_11,template,i0001,53.0,"{""embb_min_thr"": 1.0, ""be_min_thr"": 0.85}",revise,revise,revise,True,The best effort slice did not meet the minimum threshold of 21 Mb/s for 85% of the last 20 seconds.
+f4_11,template,i0003,113.0,"{""urllc_min_thr"": 0.9, ""urllc_latency"": 0.1}",revise,revise,revise,True,La latence n'a pas été respectée dans plus de 90 % des ticks.
+f4_11,template,i0005,173.0,"{""embb_min_thr"": 0.0}",revise,revise,revise,True,"The compliance rate for the eMBB minimum throughput target is 0.0%, which is below the required 90%."
+f4_11,paraphrase,i0001,53.0,"{""embb_min_thr"": 1.0, ""be_min_thr"": 0.85}",revise,revise,revise,True,The best effort target was not met 15% of the time in the last 20 seconds.
+f4_11,paraphrase,i0003,113.0,"{""urllc_min_thr"": 0.9, ""urllc_latency"": 0.1}",revise,revise,revise,True,La latence n'a pas été respectée à 90 % pendant les 20 dernières secondes.
+f4_11,paraphrase,i0005,173.0,"{""embb_min_thr"": 0.0}",revise,revise,revise,True,"The compliance rate for the minimum throughput requirement is 0.0%, which is below the required 90%."
+f4_15,template,i0001,53.0,"{""embb_min_thr"": 1.0, ""be_min_thr"": 1.0}",done,done,done,True,Les exigences de l'opérateur ont été pleinement respectées sur la dernière période de 20 secondes.
+f4_15,template,i0002,133.0,"{""urllc_min_thr"": 1.0, ""urllc_latency"": 0.45}",revise,revise,revise,True,La latence n'a pas été respectée à 90 % sur la période observée.
+f4_15,template,i0004,193.0,"{""embb_min_thr"": 0.0}",revise,revise,revise,True,"The compliance rate for the eMBB minimum throughput target is 0.0%, which is below the required 90%."
+f4_15,paraphrase,i0001,53.0,"{""embb_min_thr"": 1.0, ""be_min_thr"": 1.0}",done,done,done,True,Both targets were met 100% of the time in the last 20 seconds.
+f4_15,paraphrase,i0002,133.0,"{""urllc_min_thr"": 1.0, ""urllc_latency"": 0.45}",revise,revise,revise,True,La latence n'a pas été respectée à plus de 55 % pendant les 20 dernières secondes.
+f4_15,paraphrase,i0004,193.0,"{""embb_min_thr"": 0.0}",revise,revise,revise,True,"The compliance rate for the eMBB minimum throughput target is 0.0% over the last 20 seconds, which is below the required 90%."
+f4_25,template,i0001,53.0,"{""embb_min_thr"": 1.0, ""be_min_thr"": 0.95}",done,done,done,True,Les exigences de l'opérateur sont respectées avec une latence de 1.0 et 0.95 pour les slices eMBB et best effort respectivement.
+f4_25,template,i0002,133.0,"{""urllc_min_thr"": 1.0, ""urllc_latency"": 0.3}",revise,revise,revise,True,"The latency bound is not met 70% of the time, requiring revision."
+f4_25,template,i0004,193.0,"{""embb_min_thr"": 0.0}",revise,revise,revise,True,"The compliance rate for the eMBB minimum throughput target is 0.0%, which is below the required 90%."
+f4_25,paraphrase,i0001,53.0,"{""embb_min_thr"": 1.0, ""be_min_thr"": 0.95}",done,done,done,True,Les seuils requis pour eMBB et best effort ont été atteints à plus de 90 % sur la dernière période d'observation.
+f4_25,paraphrase,i0002,133.0,"{""urllc_min_thr"": 1.0, ""urllc_latency"": 0.3}",revise,revise,revise,True,The compliance with the latency bound is below 90%.
+f4_25,paraphrase,i0004,193.0,"{""embb_min_thr"": 0.0}",revise,revise,revise,True,The minimum throughput requirement for eMBB was not met in the last 20 seconds.
+f4_27,template,i0001,63.0,"{""embb_min_thr"": 1.0, ""be_min_thr"": 0.9}",done,done,done,True,The compliance metrics for both eMBB and best effort meet the required thresholds of 90% or higher.
+f4_27,template,i0002,153.0,"{""urllc_min_thr"": 0.95, ""urllc_latency"": 0.65}",revise,revise,revise,True,La latence n'a pas été respectée à plus de 65 % pendant les 20 dernières secondes.
+f4_27,template,i0004,213.0,"{""embb_min_thr"": 0.5}",revise,revise,revise,True,"The compliance rate for the eMBB minimum threshold is only 50%, which is below the required 90%."
+f4_27,paraphrase,i0001,63.0,"{""embb_min_thr"": 1.0, ""be_min_thr"": 0.9}",done,done,done,True,The compliance rates for both eMBB and best effort meet the required thresholds of 90% or higher.
+f4_27,paraphrase,i0002,153.0,"{""urllc_min_thr"": 0.95, ""urllc_latency"": 0.65}",revise,revise,revise,True,"The latency bound is not met 35% of the time, which is below the required 90% compliance."
+f4_27,paraphrase,i0004,213.0,"{""embb_min_thr"": 0.5}",revise,revise,revise,True,The compliance rate for the eMBB minimum throughput target is below 90%.
+f5_02,template,i0001,93.0,"{""embb_min_thr"": 1.0}",done,done,done,True,The compliance metric indicates that the target was met 100% of the time over the last 20 seconds.
+f5_02,paraphrase,i0001,93.0,"{""embb_min_thr"": 1.0}",done,done,done,True,The eMBB slice met the minimum throughput target of 15 Mbps 100% of the time over the last 20 seconds.
+f5_07,template,i0001,123.0,"{""embb_min_thr"": 1.0}",done,done,done,True,"The compliance metric indicates the target was met 100% of the time, satisfying the operator's request."
+f5_07,paraphrase,i0001,123.0,"{""embb_min_thr"": 1.0}",done,done,done,True,The eMBB minimum throughput target of 8 Mbps is fully met at 100% compliance over the last 20 seconds.
+f5_24,template,i0001,113.0,"{""urllc_min_thr"": 1.0, ""urllc_latency"": 1.0}",done,done,done,True,"The compliance metrics indicate that the URLLC minimum throughput and latency bounds were met 100% of the time, satisfying the operator's request."
+f5_24,paraphrase,i0001,113.0,"{""urllc_min_thr"": 1.0, ""urllc_latency"": 1.0}",done,done,done,True,"The compliance metrics for URLLC minimum throughput and latency are both at 1.0, indicating they were met 100% of the time over the last 20 seconds."
+f5_31,template,i0001,133.0,"{""be_min_thr"": 1.0}",done,done,done,True,"The best effort minimum throughput of 1.0 was met, satisfying the operator's request."
+f5_31,paraphrase,i0001,133.0,"{""be_min_thr"": 1.0}",done,done,done,True,The compliance over the last 20 seconds shows 100% meeting the best effort minimum threshold of 12 Mbps.
+f5_32,template,i0001,143.0,"{""be_min_thr"": 1.0}",done,done,done,True,"The compliance over the last 20 seconds shows 100% meeting the minimum threshold, which satisfies the operator's request."
+f5_32,paraphrase,i0001,143.0,"{""be_min_thr"": 1.0}",done,done,done,True,The minimum debit threshold of 11 Mbps was met 100% of the time over the last 20 seconds.
