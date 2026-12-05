@@ -8,7 +8,7 @@ import csv
 import json
 from pathlib import Path
 
-from eval import m10c, m14, plot_final
+from eval import m10c, m14, m16_testbed, plot_final
 
 ROWS = [row for _, rows, _ in plot_final.PANELS for row in rows()]
 
@@ -42,7 +42,7 @@ def test_the_interval_rows_are_the_scorer_s_numbers_and_readings() -> None:
 def test_every_pass_fail_row_agrees_with_its_threshold() -> None:
     """'holds' exactly when the value (the low end of the interval, if any) is at or above the threshold."""
     judged = [row for row in ROWS if row.reading in ("holds", "fails")]
-    assert len(judged) == 16  # the other 7 rows carry the scorer's own words (formula better, equivalent, helps...)
+    assert len(judged) == 17  # the other 10 rows carry the scorer's own words (formula better, equivalent, helps...)
     for row in judged:
         (threshold,) = row.thresholds
         measured = row.interval[0] if row.interval else row.value
@@ -59,3 +59,14 @@ def test_every_row_names_a_claim_and_a_kind() -> None:
 def test_the_figure_is_written(tmp_path: Path) -> None:
     out = plot_final.plot(tmp_path / "evidence.png")
     assert out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_the_m16_rows_are_the_benchmark_s_and_the_testbed_scorer_s_numbers() -> None:
+    bench = {r["study"]: r for r in csv.DictReader((plot_final.DATA / "M09c-selection.csv").open())}["m16_tqc"]
+    verdict = json.loads((plot_final.DATA / "M16-testbed.json").read_text())["verdict"]
+    plotted = [row for row in ROWS if row.claim in ("C30", "C31")]
+    assert plotted[0].value == float(bench["mean_met"]) - float(bench["v7_mean_met"])
+    assert plotted[0].reading == ("holds" if bench["beats_champion"] == "True" else "fails")
+    assert [(row.value, row.reading) for row in plotted[1:]] == [(v["median"], v["reading"]) for v in verdict.values()]
+    for row in plotted[1:]:  # the reading is the testbed scorer's, from the plotted median
+        assert row.reading == m16_testbed.reading([row.value])

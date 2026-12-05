@@ -18,6 +18,7 @@ difference: M11b′'s rules A and B per family, and M11d's D pooled per cell.
 
 import csv
 import json
+import textwrap
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
@@ -26,12 +27,13 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.transforms import blended_transform_factory
 
-from eval import m09d, m10c, m10d, m11b, m11b_testbed, m11d, m13, m13_testbed, m13b
+from eval import m09d, m10c, m10d, m11b, m11b_testbed, m11d, m13, m13_testbed, m13b, m16_testbed
 
 DATA = Path("docs/learn/data")
 OUT = Path("docs/learn/img/M15-evidence.png")
 SOURCES = ("M09d-hypotheses.csv", "M10c-result.json", "M14-dev.json", "M11b-test.json", "M11b-testbed.json",
-           "M11d-dev.json", "M13-test.json", "M13-testbed.json", "M13b-dev.json", "M10d-s1.json")
+           "M11d-dev.json", "M13-test.json", "M13-testbed.json", "M13b-dev.json", "M10d-s1.json",
+           "M09c-selection.csv", "M16-testbed.json")
 
 # The kinds of evidence in CLAIMS.md. Each kind gets one of the first three categorical slots of the dataviz
 # reference palette (they pass the colour-vision checks for every pair) and its own marker, so a kind is
@@ -83,7 +85,8 @@ def chain_rows() -> list[Row]:
 
 def executor_rows() -> list[Row]:
     """Is RL the right executor: RL against the formula (M09d P4, M10c′ H1, M14 R2), other learners against
-    TD3 (M14 R1). M10c′ and M14 read an interval against a ±0.05 equivalence band."""
+    TD3 (M14 R1), and the champion M16 promoted against the one it replaced. M10c′ and M14 read an interval
+    against a ±0.05 equivalence band."""
     band = (-m10c.EQUIVALENCE, m10c.EQUIVALENCE)
     h1 = load("M10c-result.json")["h1"]
     m14 = load("M14-dev.json")
@@ -96,6 +99,21 @@ def executor_rows() -> list[Row]:
     for arm, r1 in m14["r1_vs_td3"].items():
         rows.append(Row("C29", "M14 R1", f"m10: {LEARNERS[arm]} − TD3 (M14)", "dev", r1["mean"], tuple(r1["ci95"]),
                         band, r1["reading"]))
+    return rows + champion_rows()
+
+
+def champion_rows() -> list[Row]:
+    """M16: the dev benchmark that let v18 (TQC) through the gate (higher mean than v7, and no family more than
+    0.02 below it: eval.benchmark's rule, recorded as beats_champion), then the paired testbed check, one row per
+    scenario (median of v18 − v7 over the pairs that count, read against m16_testbed's two thresholds)."""
+    bench = {r["study"]: r for r in load("M09c-selection.csv")}["m16_tqc"]
+    rows = [Row("C30", "M16 bench", "m09 dev, LLM + RL: v18 (TQC) − v7 (TD3) (M16)", "dev",
+                float(bench["mean_met"]) - float(bench["v7_mean_met"]), None, (0.0,),
+                holds(bench["beats_champion"] == "True"))]
+    verdict = load("M16-testbed.json")["verdict"]
+    for scenario, v in verdict.items():
+        rows.append(Row("C31", "M16 testbed", f"testbed {scenario.upper()}: v18 − v7 (median of {len(v['v18_minus_v7'])})",
+                        "testbed", v["median"], None, (m16_testbed.WORSE, m16_testbed.BETTER), v["reading"]))
     return rows
 
 
@@ -154,7 +172,7 @@ def around_rows() -> list[Row]:
 # (title, rows, x range). The ranges are display choices: a value outside its panel's range is drawn at the
 # edge, marked "off scale", and its number stays in the text column.
 PANELS = (("Is the chain worth it? LLM + RL against simpler controllers (M09d)", chain_rows, (-0.2, 0.62)),
-          ("Is RL the right executor? RL against a formula, and other learners", executor_rows, (-0.36, 0.1)),
+          ("Is RL the right executor? RL against a formula, and other learners", executor_rows, (-0.36, 0.12)),
           ("Around the executor: monitor, shield, offers, measured demand", around_rows, (-0.1, 0.2)))
 
 
@@ -187,7 +205,8 @@ def draw_panel(fig: Figure, ax, title: str, rows: list[Row], xlim: tuple[float, 
         if inside != row.value:
             ax.text(x, y + 0.3, "off scale", fontsize=6.5, color=INK_2, va="bottom", ha="left")
         ax.text(0.665, y, number(row), transform=text, fontsize=8, color=INK, va="center")
-        ax.text(0.885, y, row.reading, transform=text, fontsize=8, color=INK, va="center")
+        ax.text(0.885, y, textwrap.fill(row.reading, 16), transform=text, fontsize=8, color=INK, va="center",
+                linespacing=1.1)
     ax.set_yticks(list(ys), [f"{row.claim}   {row.label}" for row in rows], fontsize=8, color=INK)
     ax.set_ylim(0.4, len(rows) + 0.6)
     ax.set_xlim(*xlim)
