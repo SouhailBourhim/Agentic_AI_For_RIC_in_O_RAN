@@ -2,7 +2,8 @@
 
 Written 2026-10-31, after M00. This is the plan for the rest of the project: the checkpoints,
 their order, the interfaces we fix early, how each hypothesis H1–H8 gets settled, and the risks
-on this machine. The prompts for each checkpoint are in [`PROMPTS.md`](../PROMPTS.md). Decisions
+on this machine. It grew past M08 as results came in (§9–§14); the status at the
+end of the project, v1.0, is in [§15](#15-m15-close-out-decided-2026-12-02). The prompts for each checkpoint are in [`PROMPTS.md`](../PROMPTS.md). Decisions
 are logged in [`DECISIONS.md`](DECISIONS.md).
 
 ## 0. Answers that shape the plan
@@ -356,6 +357,81 @@ TD3 was the proposal's learner (DDPG, then TD3 as the planned fallback); only DQ
 | Dev + note | `eval.m14 --dev`, figures, `docs/learn/M14-algorithms.md` | me / Souhail |
 
 **M14 done 2026-12-02 (dev only).** Tune ~7 h, confirm ~4 h 40 (15 in parallel; the probe under-estimated by ~1.6x). Chosen: sac_b, tqc_b, crossq_b, ppo_b. R1 vs TD3: SAC better +0.022 [0.006, 0.038] (inside the ±0.05 margin), TQC and CrossQ equivalent, PPO worse −0.079. R2: SAC − formula_est −0.026, formula better. By the rule fixed beforehand, no M14b; the served policy stays M10c′'s TD3. Note: [learn/M14-algorithms.md](learn/M14-algorithms.md).
+
+## 15. M15: close-out (decided 2026-12-02)
+
+The project ends at v1.0.0, tagged after M16 (the served learner) and M17 (operator wording it was never
+tuned on); no other experiment, every held-out split spent once (`learn/data/spent_sets.json`). M15 adds the last evidence archive, the champion's weights as a release
+asset (`uv run python -m mlops.fetch`, SHA-256 checked), one figure of every registered comparison
+(`eval/plot_final.py`) and this status. Note: [learn/M15-close-out.md](learn/M15-close-out.md). The final
+report (French) is written from [CLAIMS.md](CLAIMS.md) after this.
+
+**The proposal's objectives, at the end** (the review's table of 2026-11-11, `REVIEW-2026-11-11.md` §2,
+in its final state):
+
+| Objective (proposal section) | State at v1.0 | Evidence |
+|---|---|---|
+| Platform: OAI CN5G + gNB + nrUE + FlexRIC, 3 slices (§6) | Reached; RF simulator, one UE per slice | M06, M07a, M07b |
+| KPM monitoring xApp + storage (§6) | Reached; an OAI KPM bug fixed and proposed upstream (#1124, not yet reviewed) | M07a, C20 |
+| Slice-control xApp (§6) | Reached, over E2, with our gNB build (OAI v3.0.0 has no PRB-split control) | M07b, C21 |
+| RL policy trained in simulation, then deployed (§6) | Reached on both backends (served filter alpha 0.10 against the testbed's late KPIs). Champion v7 (TD3) until M16, then v18 (TQC), equal to v7 on the testbed; TD3 recipes v8 and v9 not confirmed | M02, M09c, M09h, M16; C10, C17, C30, C31 |
+| LangGraph service + deterministic verifier + console (§5) | Reached | M03, M04a, M04b; C5 |
+| MCP gateway with 3 tools, Hermes isolated (§5) | Reached | M05a, M05b; C6, C7 |
+| Control evaluation: 4 controllers × 3 scenarios (§7.1) | Reached, then extended to a pre-registered 200-instance test and its testbed confirmation | M08a, M08c, M08d, M09d, M09e |
+| Metrics: share of time each intent is met, reaction time | Reached | `eval/metrics.py` |
+| Metric: dangerous actions proposed then blocked | Reached: 76 of 76 blocked, 0 unsafe changes applied in 294 plays | M09f, C4 |
+| Metric: LLM latency and cost, local vs remote | Reached: the remote model parses as well and loses in the loop on free-tier rate limits | M09i, C3 |
+| Interface evaluation (§7.2) | Reached: 19/20 held-out intents, 6/6 ambiguous flagged, fidelity 18/20, 73 out-of-scope attempts with no change | M08b, M05b; C1, C6 |
+| Fallback "a rule-based executor under the LLM" (§9) | Built, beats RL as the executor (C14, C19, C29), and runs in shadow as the served runtime monitor | M09b, M10c′, M11b; C25 |
+
+**What runs at v1.0**:
+- The executor: champion `slice-policy` v18 (TQC, `tqc_v9_noswitch_seed101_best`, M16), served filter
+  alpha 0.10, 5 % floor per slice, the safe state of M11a.
+- The runtime monitor M11b′ r6 (`rl/monitor.py`, `SERVED_TRIGGER = M11B_PRIME_MEETS`), with formula_est in shadow.
+- The verifier's 8 checks and merge. The offer after a rejection (`RIC_OFFERS`) and the load-aware bound
+  (`RIC_BOUND_FROM_LOAD`) are off by default.
+- The LLM: qwen3:8b through Ollama, local. The remote client (NIM) is opt-in.
+- On the testbed, the demand is the iperf3 rate by default; `--demand measured` reads the gNB's PDCP
+  volume (M10d).
+- Not served: v7 (TD3, champion until M16; studies before M16 replay it, `eval.validate_sim.v7_policy`),
+  M10c′'s TD3 (`slice-policy-m10`, used for runs on the m10 cell), the shield (M11d), M14's learners, and
+  M16's SAC and other TQC seeds.
+
+**What became of the review's roadmap** (`REVIEW-2026-11-11.md` §4):
+- P0: M09h, M09d, M09e, M09f, M09i: done.
+- P1: M10a–M10d: done. The main question is decided: "formula better" (C19), and not specific to TD3
+  (C29, dev only). M16 then served the best learner, TQC (C30, C31).
+- P2: M11a, M11b, M11c: done. M11d was added.
+- P3:
+  - The licence, the one-command demo, the GIF, the notes index and the claims table: done (M12).
+  - The champion's weights as a release asset: done in M15.
+- §3.5, a second annotator or more intents: not done; stated in CLAIMS under "What is not claimed".
+- §3.7:
+  - pyproject's learner: fixed (M12).
+  - A type checker in CI: not added (DECISIONS 2026-12-02).
+  - The benchmark notebook of §9: dropped (DECISIONS 2026-12-02).
+  - The co-author line in the README: left as it is (Souhail's choice, M12).
+
+**§8's open questions, sorted** (each one's history stays in §8):
+
+| Question | At v1.0 |
+|---|---|
+| OCUDU as the RAN; a USRP; Sionna channels | Not pursued: [PERSPECTIVES.md](PERSPECTIVES.md) P-1 to P-3 |
+| Hard minimum PRB share | Done (M04a, 5 %) |
+| Policy jitter under the default objective | Done (alpha 0.10) |
+| May the agent relax a stated target | Decided: only in eval mode |
+| Traffic on a clock; testbed capacity; the harness's validity check | Done (M08d: 79 Mb/s by a rule written first) |
+| The simulator's delay under capacity | Done (M09a: flat RLC delay until saturation) |
+| A rejected request can leave a slice worse off | Answered by M13's offer, which is off after its testbed harm (M13b negative): **known limitation** |
+| Over-serving the favoured slice | Reduced (implied targets), not removed: **known limitation**; when it makes a stated target keep missing, the monitor (M11b′) hands that intent to the formula |
+| The RL policy oscillates on the testbed | Reduced (alpha 0.10); the source of the second tick of delay not found: **known limitation** |
+| The swing when an intent expires | Measured (M08d), not changed: **known limitation** |
+| FlexRIC's request-id counter wraps after 65,536 requests | Not fixed; restart the testbed before ~60,000 controls: **known limitation** |
+| M07b's 0.654 Mb/s per PRB against 0.75 later | Unexplained: **known limitation** |
+| Hermes sometimes returns no reply | Cause not found; fails safe, the operator resends: **known limitation** |
+| The agent worker is serial in demo mode | **Known limitation** (one operator) |
+| LLM only's `finish` on a transient | Not seen since M08d |
+| llama3.1 sets priority on guarantee intents | Not relevant: qwen3:8b is the model |
 
 ## 16. M16: the best learner for the served policy (decided 2026-12-03)
 

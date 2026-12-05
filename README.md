@@ -32,7 +32,7 @@ and three phones, with the FlexRIC controller) running in Docker.
 | **Approach** | Give each part only the job it is good at: the LLM *understands*, plain Python *verifies*, RL *acts* in real time. Safety comes from what each part can reach, not from what the LLM promises. |
 | **Runs on** | A Python simulator and a real OAI 5G cell, behind one interface. The agent, verifier and controller don't know which one is underneath. |
 | **Evidence** | Every claim with its experiment, number, interval and verdict, negative results included: **[docs/CLAIMS.md](docs/CLAIMS.md)**. |
-| **Scale** | ~22,000 lines of Python and C, 700+ automated tests in CI, 30+ written technical notes ([index](docs/learn/README.md)), ~200 logged design decisions. |
+| **Scale** | At v1.0: ~36,500 lines of Python and C (a quarter of them tests), 900+ automated tests in CI, 40 written technical notes ([index](docs/learn/README.md)), ~300 dated design decisions. |
 
 ## Highlights
 
@@ -52,7 +52,8 @@ and three phones, with the FlexRIC controller) running in Docker.
   interface (a base-station patch plus a control xApp in C).
 - **Negative results are kept.** A retrained controller was refused by the project's own
   promotion gate. A simple hand-written formula beats the RL controller, on the
-  calibrated cell and on a harder one built to give RL a chance, and the README says so (see [Honest status](#honest-status)).
+  calibrated cell and on a harder one built to give RL a chance, with each of the five RL
+  learners tried, and the README says so (see [Honest status](#honest-status)).
 
 ## How it works
 
@@ -62,7 +63,7 @@ and three phones, with the FlexRIC controller) running in Docker.
 |---|---|---|
 | **LLM agent** (LangGraph, qwen3:8b via Ollama) | Understand the request, choose an objective, judge whether it worked | Touch the radio, set the resource split, or skip the verifier |
 | **Verifier** (plain Python, 8 checks) | Accept or reject every objective, with a reason in numbers | Use an LLM, randomness, the network or the clock |
-| **RL controller** (TD3, goal-conditioned) | Split the cell's resource blocks between three slices every second | Wait for the LLM: it runs on its own loop |
+| **RL controller** (TQC since M16, goal-conditioned) | Split the cell's resource blocks between three slices every second | Wait for the LLM: it runs on its own loop |
 | **Operator console** | Confirm or refuse each change, with a timeout | Be reachable from the chat interface |
 
 These rules are six **hard invariants**, each with an automated test. Two design choices carry
@@ -88,8 +89,18 @@ retries, a step limit and a revision limit, each with a test.
 
 ## Results
 
-Four controllers on the real cell, share of the operator's time window in which the goal was met
-(median of 3 runs):
+**The main result in one line** ([docs/CLAIMS.md](docs/CLAIMS.md)): the value is in the chain
+intent → objective → verifier. Behind that chain, an RL executor beats controllers without goals
+and the LLM alone, but a hand-written formula does the executor's job at least as well, even on a
+harder cell.
+
+![Every registered comparison of the project in one figure](docs/learn/img/M15-evidence.png)
+*Every comparison whose rule was written before its runs: the paired difference, its 95 %
+interval where the scorer computed one, the registered threshold, and the verdict
+([M15 note](docs/learn/M15-close-out.md)).*
+
+On the real cell, four controllers on three hand-made scenarios (M08d; descriptive: median of 3
+runs, no rule written first), share of the operator's time window in which the goal was met:
 
 | Goal | Fixed split | RL alone | LLM alone | **LLM + RL** |
 |---|---|---|---|---|
@@ -138,9 +149,17 @@ benchmark with seven controllers and a simulator calibrated against 72 testbed r
   flips (−0.25). **The value is in the chain goal → objective → verifier → executor; the executor can
   be a formula.** (The first gate of M10 failed and stopped it; M10c′ is a separate, openly
   re-scoped experiment without the conflicting-goals family.)
+- **Nor does another RL learner** ([M14](docs/learn/M14-algorithms.md), dev only): SAC, TQC, CrossQ
+  and PPO trained on the same recipe as TD3. SAC edges TD3 (+0.022, inside the ±0.05 margin), TQC
+  and CrossQ are equivalent to it, PPO is worse; the best of them still trails the formula (−0.026).
+- **The gate can also promote** ([M16](docs/learn/M16-champion-learners.md)): TQC on the calibrated
+  cell's recipe passed a fresh held-out test on all 5 seeds (SAC on 2) and beat v7 on dev (0.887 against
+  0.791 goal met), so the gate made it champion v18. On the real cell, paired with v7 on S1–S3, it does
+  as well (medians +0.003, 0.000, +0.010).
 - **Limits.** One cell, simulated radio channel, one phone per slice, delay measured at the radio
   link layer (not end to end). On the real cell, the controller is told each slice's offered
-  traffic rate by the traffic script, because the base station doesn't report it.
+  traffic rate by the traffic script by default; M10d showed it can run on the base station's own
+  PDCP volume instead, on one scenario (S1).
 - **Safety of the fast loop** ([M11a](docs/learn/M11a-safe-state.md)): if the measurements stop, the
   actuator dies or the code fails, the controller puts a fixed equal split on the cell at once, raises
   an alert and says so in `get_status`; it hands back after 3 good seconds.
@@ -153,6 +172,10 @@ benchmark with seven controllers and a simulator calibrated against 72 testbed r
   On a fresh test split, LLM + RL with the monitor stays within 0.05 of LLM + formula in every family, and keeps
   RL's lead where RL was better (m10: 0.841 against the formula's 0.815). On the testbed (S3, three paired repeats)
   it raised the intent met from 0.61-0.81 to 0.97.
+- **A shield on URLLC** ([M11d](docs/learn/M11d-shielded-rl.md), dev only): with URLLC floored at the
+  formula's share under a latency bound, RL beats both executors on the harder cell (0.857 against RL
+  alone 0.766 and the formula 0.826), but on top of the runtime monitor it adds only +0.007, under the
+  0.01 registered, so it is reported and not served.
 - **A rejection says what would fit** ([M13](docs/learn/M13-rejection-offer.md)): when a request doesn't fit, the
   verifier offers the largest version that does (same latency bound, 7 % capacity margin); the operator or the
   model can take it, and it is verified again. On the simulator, taking it delivered 0.954 of the request instead
@@ -165,11 +188,11 @@ benchmark with seven controllers and a simulator calibrated against 72 testbed r
 | Area | In practice |
 |---|---|
 | **AI agents** | LangGraph state machine with bounded retries; tool calling on a local 8B model; MCP server; model chosen by benchmark among five; out-of-scope tests on the chat interface |
-| **Reinforcement learning** | Goal-conditioned TD3 (stable-baselines3), custom Gymnasium environment, an oracle to grade the policy against, ablations, sim-to-real calibration |
+| **Reinforcement learning** | Goal-conditioned TD3, then TQC as champion through the promotion gate (stable-baselines3, sb3-contrib), custom Gymnasium environment, an oracle to grade the policy against, ablations, sim-to-real calibration; four other learners compared on one recipe (SAC, TQC, CrossQ, PPO) |
 | **5G / O-RAN** | OpenAirInterface core, gNB and UEs; network slicing with three S-NSSAIs; FlexRIC; E2 service models (KPM, slice control); xApps in C and Python; patches to the gNB |
-| **Safety engineering** | Deterministic verifier between the LLM and the network; least-privilege tool surface; isolated container network; human confirmation with timeout; one test per invariant |
-| **MLOps** | MLflow tracking and model registry; a deterministic promotion gate that has refused a model; held-out sets that refuse in code to be scored twice |
-| **Software engineering** | Python 3.12 with type hints and pydantic; FastAPI; SQLite (WAL); 500+ tests and lint in GitHub Actions; Docker; Prometheus and Grafana |
+| **Safety engineering** | Deterministic verifier between the LLM and the network; least-privilege tool surface; isolated container network; human confirmation with timeout; one test per invariant; a safe state and a runtime monitor on the fast loop |
+| **MLOps** | MLflow tracking and model registry; a deterministic promotion gate that has refused models and promoted one (v18, M16); held-out sets that refuse in code to be scored twice; the champion's weights as a hash-checked release asset |
+| **Software engineering** | Python 3.12 with type hints and pydantic; FastAPI; SQLite (WAL); 900+ tests and lint in GitHub Actions; Docker; Prometheus and Grafana |
 | **Scientific method** | Pass/fail criteria committed before each experiment; failures kept on record; every decision dated and justified in a [decision log](docs/DECISIONS.md) |
 
 ## Try it
@@ -191,7 +214,13 @@ gateway's three tools: during a traffic surge it asks for "20 Mb/s and under 10 
 follows the request to `applied`, and prints the slice's delay before and after (about 700 ms
 → 7 ms). It uses a rule-based parser instead of the LLM, confirms automatically, and uses the
 formula executor if no trained controller is on the machine (all printed;
-[M12 note](docs/learn/M12-presentable.md)).
+[M12 note](docs/learn/M12-presentable.md)). To run it with the trained RL champion instead, fetch
+its weights from the v1.0.0 release first; the file's SHA-256 is checked before it is installed
+([M15 note](docs/learn/M15-close-out.md)):
+
+```bash
+uv run python -m mlops.fetch
+```
 
 ```bash
 uv run pytest -q
@@ -201,9 +230,9 @@ uv run pytest -q
 uv run python -m gateway.client tools
 ```
 
-The last command lists the gateway's three tools. With a trained controller in the local model
-registry, `uv run python -m rl.plot_runner` plays one request through the whole chain on the
-simulator in about 10 seconds.
+The last command lists the gateway's three tools. With the champion on the machine (trained, or
+fetched with `mlops.fetch`), `uv run python -m rl.plot_runner` plays one request through the whole
+chain on the simulator in about 10 seconds.
 
 <details>
 <summary>With a local LLM, the live demo, and the real 5G testbed</summary>
@@ -230,7 +259,7 @@ uv run python -m eval.extraction --parser qwen3:8b --split tune
 
 ## Tech stack
 
-**Python 3.12, uv**, pydantic, FastAPI · **gymnasium**, **stable-baselines3** (TD3), PyTorch ·
+**Python 3.12, uv**, pydantic, FastAPI · **gymnasium**, **stable-baselines3** (TD3, then TQC served since M16; SAC, CrossQ and PPO compared, with sb3-contrib), PyTorch ·
 **LangGraph**, **Ollama** (local 8B LLM behind a swappable client), **MCP** Python SDK ·
 **MLflow**, SQLite, **Prometheus**, **Grafana**, matplotlib, marimo · **OpenAirInterface** (5G
 core, gNB, nrUE), **FlexRIC**, C xApps, **Docker**, on WSL2 with an RTX 5070 laptop GPU.
@@ -242,9 +271,10 @@ core, gNB, nrUE), **FlexRIC**, C xApps, **Docker**, on WSL2 with an RTX 5070 lap
 | [docs/CLAIMS.md](docs/CLAIMS.md) | Every claim, its evidence and its verdict, in one table |
 | [docs/RESULTS.md](docs/RESULTS.md) | Every result in detail, with figures |
 | [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | Who can reach what, each threat with the test that covers it |
-| [docs/REVIEW-2026-11-11.md](docs/REVIEW-2026-11-11.md) | What is missing and the roadmap |
 | [docs/learn/](docs/learn/README.md) | One technical note per checkpoint, indexed in reading order: what was built, how it works, how to run it |
-| [docs/PLAN.md](docs/PLAN.md), [docs/DECISIONS.md](docs/DECISIONS.md) | The plan and every dated decision |
+| [docs/PLAN.md](docs/PLAN.md), [docs/DECISIONS.md](docs/DECISIONS.md) | The plan, the final status at v1.0 ([§15](docs/PLAN.md#15-m15-close-out-decided-2026-12-02)) and every dated decision |
+| [docs/REVIEW-2026-11-11.md](docs/REVIEW-2026-11-11.md) | The mid-project review and its roadmap (P0–P3), since carried out |
+| [docs/PERSPECTIVES.md](docs/PERSPECTIVES.md) | What could come next: OCUDU as the RAN, a real radio, Sionna channels |
 | [Design document (French)](docs/Proposition_IA_agentique_RIC_ORAN_v2.pdf) | The original proposal |
 
 <details>
@@ -298,11 +328,12 @@ core, gNB, nrUE), **FlexRIC**, C xApps, **Docker**, on WSL2 with an RTX 5070 lap
 | M11a | Runner safe state: stale KPIs, dead actuator or an error → equal split, alert, status; xApp restart | Done: enters at once, hands back after 3 clean ticks; simulator runs unchanged (replay byte-identical) |
 | M11b | Runtime monitor with formula fallback | Done: first trigger (N s in a row) failed its rule twice; M11b′ (k of 20 s, stated targets, per intent) passed on a fresh split once: A and B hold in every family, m10 0.751 → 0.841 (formula 0.815), m09 0.786 → 0.933 (0.943); testbed S3, 3 paired repeats: met +0.174 (median) over LLM + RL without it; [note](docs/learn/M11b-runtime-monitor.md) |
 | M11d | Shielded RL: URLLC floored at the formula's share under a latency bound, RL splits the rest | Done, reported not served: alone it beats both executors on m10 dev (0.857 vs RL 0.766, formula 0.826; F3 fixed), but adds only +0.007 over the served monitor (rule: 0.01); [note](docs/learn/M11d-shielded-rl.md) |
-| M11c | Threat model: who can reach what, each threat with its tests, residual risks stated | Done: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md), 21 threats / 9 residual risks; a corrupt policy row no longer ends the runner |
-| M12 | Presentable: one-command demo, claims table, notes index, licence | Done: `uv run python -m demo` in ~30 s with no GPU or LLM; [docs/CLAIMS.md](docs/CLAIMS.md), 23 claims |
+| M11c | Threat model: who can reach what, each threat with its tests, residual risks stated | Done: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md), 21 threats / 9 residual risks (24 / 10 at v1.0); a corrupt policy row no longer ends the runner |
+| M12 | Presentable: one-command demo, claims table, notes index, licence | Done: `uv run python -m demo` in ~30 s with no GPU or LLM; [docs/CLAIMS.md](docs/CLAIMS.md), 23 claims (31 after M16) |
 | M13 | The verifier answers a rejection with what would fit (an offer) | Done; sim (scripted, fresh split once, and LLM): delivered 0.848 → 0.954, guarantee in force unchanged; testbed S3: the guarantee in force fell 0.96 → 0.22 (the verifier ignores load), so offers are off by default, M13b next; [note](docs/learn/M13-rejection-offer.md) |
 | M13b | The verifier sizes a latency bound from the traffic | Closed, negative: pre-registered, dev failed (guarantee in force 0.930 vs 0.966 rejected, M13's offer 0.418; gain +0.026); switches off; [note](docs/learn/M13b-load-aware-bound.md) |
 | M14 | Other RL learners (SAC, TQC, CrossQ, PPO) against TD3 on M10c′'s recipe | Done, dev only: SAC better than TD3 (+0.022, inside the ±0.05 margin), TQC/CrossQ equivalent, PPO worse; best learner still "formula better" (−0.026); no M14b; [note](docs/learn/M14-algorithms.md) |
+| M15 | Close-out: final evidence archive, the champion's weights as a release asset, every registered comparison in one figure, docs brought up to date | Done (tagged v1.0.0 after M17): `uv run python -m mlops.fetch` installs champion v18; [note](docs/learn/M15-close-out.md) |
 | M16 | The served learner: SAC and TQC try for champion through the gate | Done: TQC passes the fresh held-out split on 5/5 seeds (SAC 2/5), beats v7 on dev (0.887 against 0.791) and is champion v18; on the testbed equal to v7 (S1 +0.003, S2 0.000, S3 +0.010); [note](docs/learn/M16-champion-learners.md) |
 
 </details>

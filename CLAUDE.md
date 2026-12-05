@@ -137,6 +137,8 @@ docs/learn/     learning notes, one per checkpoint
 - `uv run pytest -q`: the whole suite (~900 tests, ~2 min). One file: `uv run pytest -q tests/test_x.py`.
 - `uv run ruff check`: lint (bugs, not style), as in CI.
 - `uv run python -m demo`: the one-command demo (~30 s, no GPU or LLM).
+- `uv run python -m mlops.fetch`: the champion's weights from the v1.0.0 release, SHA-256 checked,
+  into `var/policy_cache/` (then the demo runs the RL champion instead of the formula).
 - `graphify update .`: refresh the knowledge graph after code changes.
 - `latexmk -pdf <file>.tex` in `docs/`: build the proposal or a report.
 - Training and long evaluations: give Souhail the exact command; he runs them in his own terminal.

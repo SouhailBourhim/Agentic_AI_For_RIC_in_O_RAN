@@ -1,6 +1,8 @@
 # Claims and evidence
 
-Every claim the project makes, with the experiment behind it, the kind of evidence, the number and its verdict. Negative results stay as rows. The numbers are quoted from the note that produced them (or from [RESULTS.md](RESULTS.md), which quotes the same notes). None is recomputed here. The final report and the defence slides start from this table.
+Every claim the project makes, with the experiment behind it, the kind of evidence, the number and its verdict. Negative results stay as rows. The numbers are quoted from the note that produced them (or from [RESULTS.md](RESULTS.md), which quotes the same notes). None is recomputed here. The final report and the defence slides start from this table. Every
+comparison with a registered rule is also drawn in one figure, with its interval, threshold and verdict:
+[M15](learn/M15-close-out.md).
 
 **Kinds of evidence**, strongest first:
 - **Pre-registered**: rules and hypotheses committed before the runs; scored once on held-out seeds or texts.
@@ -54,7 +56,7 @@ Every claim the project makes, with the experiment behind it, the kind of eviden
 
 | # | Claim | Experiment | Evidence | Number | Verdict | Note |
 |---|---|---|---|---|---|---|
-| C20 | Per-slice KPIs over E2 are right, after a gNB fix | M07a; fix proposed upstream (duranta-project/openairinterface5g#1124) | Descriptive | stock OAI v3.0.0 mixes slices' counters; patched, KPM matches iperf3 to a median 2.5 % | holds | [M07a](learn/M07a-kpm.md) |
+| C20 | Per-slice KPIs over E2 are right, after a gNB fix | M07a; fix proposed upstream (duranta-project/openairinterface5g#1124) | Descriptive | stock OAI v3.0.0 mixes slices' counters; patched, KPM matches iperf3 to a median 2.5 % | holds; upstream, #1124 is open and not yet reviewed (last asked 2026-12-05) | [M07a](learn/M07a-kpm.md) |
 | C21 | The PRB split can be set over E2 | M07b, gNB patch + slice-control xApp | Descriptive | throughput follows the PRBs at 0.654 Mb/s per PRB; bad commands refused with a reason | holds | [M07b](learn/M07b-slice-control.md) |
 | C22 | Where a goal needs RL on the real cell, LLM + RL serves it | M08d S1, median of 3 | Descriptive | S1 goal met: LLM + RL 0.96 against 0.34 (static, LLM only) and 0.21 (RL only) | holds, on one scenario | [M08d](learn/M08d-eval-testbed-rerun.md) |
 | C23 | A simulator calibrated on the testbed reproduces it | M09a, 72 testbed runs replayed, rule written first | Pre-registered | first attempt failed; the one allowed retry passed (controller order right in 8/8 panels); LLM only can't be reproduced | holds, after one retry | [M09a](learn/M09a-sim-calibration.md) |
