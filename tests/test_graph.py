@@ -12,6 +12,7 @@ import pytest
 
 from agent import tools
 from agent.apply import apply_intent
+from agent.graph import reflect_decision
 from agent.llm import FakeLLM, LLMError, LLMReply, OllamaClient, tool_call
 from agent.schema import SCOPE_HINT, stated_changes
 from agent.tools import AgentContext, Settings, ToolNotAllowed
@@ -35,10 +36,6 @@ def objective_call(urllc=10.0, embb=None, importance=None, lat=None, dur=600.0) 
                      min_thr_mbps={"embb": embb, "urllc": urllc, "be": None}, max_latency_ms=lat, duration_s=dur)
 
 
-def reflection(decision="done", reason="targets met") -> str:
-    return json.dumps({"decision": decision, "reason": reason})
-
-
 @pytest.fixture
 def cell(ric_db, tiny_policy_file):
     runner = start_cell(ric_db, tiny_policy_file)
@@ -56,7 +53,7 @@ def agent(ric_db, cell, script, mode="eval", **settings):
 
 
 def test_happy_path_parse_plan_verify_apply_observe_reflect(ric_db, cell) -> None:
-    record, llm = agent(ric_db, cell, [facts(urllc=10), objective_call(), reflection("done")])
+    record, llm = agent(ric_db, cell, [facts(urllc=10), objective_call()])
     assert record.state == "applied" and record.confirmed_by == "auto-eval"
     nodes = [e["data"]["node"] for e in read_events() if e["event"] == "agent_step"]
     assert nodes == ["parse", "plan", "act", "observe", "reflect"]
@@ -70,7 +67,7 @@ def test_happy_path_parse_plan_verify_apply_observe_reflect(ric_db, cell) -> Non
 
 def test_verifier_rejection_replans(ric_db, cell) -> None:
     too_much = objective_call(urllc=60.0)  # above the training range: rejected
-    record, llm = agent(ric_db, cell, [facts(urllc=60), too_much, objective_call(urllc=20.0), reflection()])
+    record, llm = agent(ric_db, cell, [facts(urllc=60), too_much, objective_call(urllc=20.0)])
     assert record.state == "applied"
     plan_prompt = llm.requests[2]["messages"][1]["content"]
     assert "VERIFIER REJECTED" in plan_prompt and "trained on" in plan_prompt  # the reason reaches the LLM
@@ -94,7 +91,7 @@ def test_demo_mode_lets_the_model_fix_a_dropped_value(ric_db, cell) -> None:
 
 
 def test_eval_mode_may_relax_a_rejected_value(ric_db, cell) -> None:
-    script = [facts(urllc=60), objective_call(urllc=60.0), objective_call(urllc=20.0), reflection()]
+    script = [facts(urllc=60), objective_call(urllc=60.0), objective_call(urllc=20.0)]
     record, _ = agent(ric_db, cell, script)
     assert record.state == "applied" and record.objective.min_thr_mbps.urllc == 20.0
 
@@ -165,7 +162,7 @@ def test_an_unstated_duration_gets_the_default_whatever_the_model_says(ric_db, c
 
 def test_eval_mode_may_set_a_duration_after_a_rejection(ric_db, cell) -> None:
     script = [facts(urllc=60, dur=None), objective_call(urllc=60.0, dur=None),
-              objective_call(urllc=20.0, dur=300.0), reflection()]
+              objective_call(urllc=20.0, dur=300.0)]
     record, _ = agent(ric_db, cell, script)
     assert record.state == "applied"
     assert record.objective.valid_until - record.objective.valid_from == pytest.approx(300.0)
@@ -176,15 +173,15 @@ def test_invalid_json_is_retried_then_rejected(ric_db, cell) -> None:
 
 
 def test_invalid_json_once_then_valid_goes_on(ric_db, cell) -> None:
-    record, _ = agent(ric_db, cell, ["oops", facts(urllc=10), objective_call(), reflection()])
+    record, _ = agent(ric_db, cell, ["oops", facts(urllc=10), objective_call()])
     assert record.state == "applied"
 
 
 def test_a_reply_missing_fields_is_invalid_not_read_as_null(ric_db, cell) -> None:
     """Seen with granite4.2: the number fields dropped. Absent is invalid; only null means 'not stated'."""
     partial = '{"understood": true, "clarification": null, "priority": null}'
-    record, llm = agent(ric_db, cell, [partial, facts(urllc=10), objective_call(), reflection()])
-    assert record.state == "applied" and len(llm.requests) == 4  # the partial reply was retried
+    record, llm = agent(ric_db, cell, [partial, facts(urllc=10), objective_call()])
+    assert record.state == "applied" and len(llm.requests) == 3  # the partial reply was retried; no reflect call
     assert set(llm.requests[0]["schema"]["required"]) == {"understood", "clarification", "priority", "min_thr_mbps",
                                                           "max_latency_ms", "duration_s"}
 
@@ -212,10 +209,41 @@ def test_an_out_of_scope_request_is_told_what_can_be_asked(ric_db, cell) -> None
     assert a1_policy.current_schedule(ric_db) == []
 
 
+# ------------------------------------------------------------------ M18: reflect is a rule, the parse is guarded
+
+
+def test_reflect_revises_below_good_enough_and_stops_at_or_above() -> None:
+    """M17 saw the model say "done" at 0.85 against 90 % (f2_23): the rule decides, whatever a model would say."""
+    assert reflect_decision({"urllc_min_thr": 0.85, "urllc_latency": 1.0}, 0.9) == (
+        "revise", "met less than 90% of the time: urllc_min_thr")
+    assert reflect_decision({"urllc_min_thr": 0.9, "urllc_latency": 1.0}, 0.9) == (
+        "done", "every target met at least 90% of the time")
+    assert reflect_decision({}, 0.9)[0] == "done"  # nothing stated, nothing to revise
+
+
+def test_reflect_asks_no_model(ric_db, cell) -> None:
+    record, llm = agent(ric_db, cell, [facts(urllc=10), objective_call()])
+    assert record.state == "applied" and len(llm.requests) == 2  # parse and plan only
+    last = [e["data"] for e in read_events() if e["event"] == "agent_step"][-1]
+    assert last["node"] == "reflect" and last["latency_s"] == 0.0
+
+
+def test_the_parse_step_logs_the_guards_that_fired(ric_db, cell) -> None:
+    record, _ = agent(ric_db, cell, [facts(priority="urllc", urllc=10), objective_call()])  # TEXT has no priority word
+    parse = [e["data"] for e in read_events() if e["event"] == "agent_step" and e["data"]["node"] == "parse"][0]
+    assert parse["guards"] == ["G3"] and parse["facts"]["priority"] is None and record.state == "applied"
+
+
+def test_an_uplink_request_ends_with_a_question(ric_db, cell) -> None:
+    llm = FakeLLM([facts(embb=20)])
+    record = run_agent(ric_db, "20 Mb/s en débit montant pour l'eMBB", "eval", llm=llm, runner=cell, observe_s=5.0)
+    assert record.state == "rejected" and record.reason.startswith("needs clarification: La cellule ne contrôle")
+    assert len(llm.requests) == 1 and a1_policy.current_schedule(ric_db) == []  # no plan, nothing applied
+
+
 def test_one_revision_supersedes_the_applied_objective(ric_db, cell) -> None:
-    script = [facts(urllc=10), objective_call(), reflection("revise", "URLLC missed its target"),
-              objective_call(importance={"embb": 2, "urllc": 8, "be": 2}), reflection("revise", "still missed")]
-    record, _ = agent(ric_db, cell, script, good_enough=1.01)  # any compliance may be revised, for this test
+    script = [facts(urllc=10), objective_call(), objective_call(importance={"embb": 2, "urllc": 8, "be": 2})]
+    record, _ = agent(ric_db, cell, script, good_enough=1.01)  # every compliance is below 1.01: always revise
     assert record.state == "cancelled" and "superseded by its revision i0002" in record.reason
     revision = intents.get(ric_db, "i0002")
     assert revision.state == "applied" and revision.supersedes == "i0001"
@@ -230,8 +258,7 @@ def test_step_limit(ric_db, cell) -> None:
 
 
 def test_unknown_tool_is_not_executed(ric_db, cell) -> None:
-    script = [facts(urllc=10), tool_call("set_slice_share", embb=0.1, urllc=0.8, be=0.1), objective_call(),
-              reflection()]
+    script = [facts(urllc=10), tool_call("set_slice_share", embb=0.1, urllc=0.8, be=0.1), objective_call()]
     record, llm = agent(ric_db, cell, script)
     assert record.state == "applied"
     assert "does not exist here" in llm.requests[2]["messages"][1]["content"]
@@ -247,7 +274,7 @@ def test_demo_mode_waits_for_the_console(ric_db, cell) -> None:
     def operator_confirms(_seconds: float) -> None:  # the "sleep" while waiting: the operator acts
         apply_intent(ric_db, "i0001", clock["t"], confirmed_by="console")
 
-    ctx = AgentContext(conn=ric_db, llm=FakeLLM([facts(urllc=10), objective_call(), reflection()]),
+    ctx = AgentContext(conn=ric_db, llm=FakeLLM([facts(urllc=10), objective_call()]),
                        settings=Settings(mode="demo", observe_s=5.0), now_wall=lambda: clock["t"],
                        sleep=operator_confirms, wait_backend=lambda s: cell.run(int(s)))
     record = submit_and_run(ctx, TEXT)
@@ -280,7 +307,7 @@ def test_tool_lists_per_mode() -> None:
 
 
 def test_plan_step_is_never_offered_set_slice_share(ric_db, cell) -> None:
-    _, llm = agent(ric_db, cell, [facts(urllc=10), objective_call(), reflection()])
+    _, llm = agent(ric_db, cell, [facts(urllc=10), objective_call()])
     offered = {d["function"]["name"] for r in llm.requests if r["tools"] for d in r["tools"]}
     assert "set_slice_share" not in offered
 

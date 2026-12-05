@@ -34,9 +34,9 @@ from pathlib import Path
 
 import numpy as np
 
-from agent.graph import REFLECT_SCHEMA, llm_parse
+from agent.graph import llm_parse
 from agent.llm import DEFAULT_MODEL, OllamaClient
-from agent.prompts import PARSE_VERSION, REFLECT_SYSTEM
+from agent.prompts import PARSE_VERSION, REFLECT_SCHEMA, REFLECT_SYSTEM
 from agent.schema import ParsedIntent
 from agent.tools import Settings
 from eval.benchmark import outcome_of, play, work_of
@@ -413,7 +413,7 @@ def extraction_final(repeats: int = REPEATS) -> None:
         if path.exists():
             continue
         llm, began = OllamaClient(model=MODEL), time.monotonic()
-        result = scored_result(evaluate(MODEL, "general", rows, llm=llm), revision, llm, began)
+        result = scored_result(evaluate(MODEL, "general", rows, llm=llm, guards=False), revision, llm, began)  # M17: raw
         path.write_text(json.dumps(result, ensure_ascii=False, indent=1))
         print(f"{MODEL} r{repeat}: {result['correct']}/{result['n']}, median {result['latency_median_s']:.1f} s", flush=True)
     mark_spent(SPENT_NAME, out, note=f"prompt {PARSE_VERSION}, {MODEL}, {repeats} repeats")
@@ -421,7 +421,7 @@ def extraction_final(repeats: int = REPEATS) -> None:
 
 def calibrate() -> dict:
     """The old tune split, once: the same harness must give what M08b and M09i saw (20/20). Not part of the result."""
-    result = evaluate(MODEL, "tune", load_intents("tune"), llm=OllamaClient(model=MODEL))
+    result = evaluate(MODEL, "tune", load_intents("tune"), llm=OllamaClient(model=MODEL), guards=False)  # as at M17
     RESULTS.mkdir(parents=True, exist_ok=True)
     (RESULTS / "calibration_tune.json").write_text(json.dumps(result, ensure_ascii=False, indent=1))
     return result
@@ -661,16 +661,18 @@ def applied_importance(events: list[dict], text: str) -> str:
     return ""
 
 
-GOOD_ENOUGH = Settings().good_enough  # 0.9: the no-LLM path's threshold (agent/graph.py:397 writes it as 0.9)
-OVERRIDE_REASON = f"every target met at least {GOOD_ENOUGH:.0%} of the time"  # agent/graph.py:413: the agent's
-# reason when it turned the model's "revise" into "done"
+GOOD_ENOUGH = Settings().good_enough  # 0.9: the no-LLM path's threshold (agent/graph.py:397 at the freeze, 18e128d)
+OVERRIDE_REASON = f"every target met at least {GOOD_ENOUGH:.0%} of the time"  # agent/graph.py:413 at 18e128d: the
+# agent's reason when it turned the model's "revise" into "done". Since M18 the rule's own "done" has the same text,
+# so these functions read M17's (pre-M18) logs only; reflect_rows skips rule-made steps.
 NO_VALID_REFLECTION = "no valid reflection; keeping the objective"
 UNRELATED = [{"role": "user", "content": "Say hello in one word."}]  # sent before every second repeat
 
 
 def reflect_rule(compliance: dict[str, float]) -> str:
-    """The decision the agent's no-LLM path takes (agent/graph.py, reflect): revise when a target is met less often
-    than good_enough. With an LLM, only the opposite case is overridden (revise with every target met -> done)."""
+    """The decision the agent's no-LLM path took at the freeze (agent/graph.py reflect, 18e128d): revise when a target
+    is met less often than good_enough. With an LLM, only the opposite case was overridden (revise with every target
+    met -> done). Since M18 this rule is the agent's reflect (agent/graph.py reflect_decision)."""
     return "revise" if any(v < GOOD_ENOUGH for v in compliance.values()) else "done"
 
 
@@ -684,8 +686,8 @@ def model_decision(logged: dict) -> str:
 
 
 def reflect_prompt(text: str, compliance: dict[str, float], observe_s: float) -> str:
-    """The reflect step's user prompt, as agent/graph.py:401 writes it: the compliance in the order the agent built it
-    (agent/tools.py, slices then the latency bound), not sorted."""
+    """The reflect step's user prompt, as agent/graph.py:401 wrote it at the freeze (18e128d; M18 removed the call):
+    the compliance in the order the agent built it (agent/tools.py, slices then the latency bound), not sorted."""
     return f"Operator request: {text}\nCompliance over the last {observe_s:g} s: {json.dumps(compliance)}"
 
 
@@ -699,7 +701,8 @@ def played_events(inst: Instance, wording: str, texts: dict[tuple[str, int], str
 
 def reflect_rows() -> list[dict]:
     """Every reflection the model made in Part B's runs, against the rule. 'revision limit reached' is the agent's
-    decision, not the model's, and is left out. The compliance keeps the run's key order: it is the prompt's text."""
+    decision, not the model's, and is left out, as is any step the rule made (latency 0: a post-M18 log). The
+    compliance keeps the run's key order: it is the prompt's text."""
     texts = load_paraphrases()
     rows = []
     for inst in sample():
@@ -708,6 +711,8 @@ def reflect_rows() -> list[dict]:
             for e in run[1] if run else []:
                 d = e["data"]
                 if e["event"] != "agent_step" or d.get("node") != "reflect" or d["reason"] == "revision limit reached":
+                    continue
+                if not d.get("latency_s"):  # no model was asked (M18's rule)
                     continue
                 rule, model = reflect_rule(d["compliance"]), model_decision(d)
                 rows.append({"instance": inst.name, "wording": wording, "intent_id": e["intent_id"],
@@ -761,7 +766,8 @@ def repeat(llm: OllamaClient, times: int, call: Callable[[OllamaClient], str]) -
 
 
 def reflect_reply(llm: OllamaClient, user: str) -> str:
-    """The decision of one reflect call, as agent/graph.py's reflect sends it ('invalid' for no valid reply)."""
+    """The decision of one reflect call, as agent/graph.py's reflect sent it until M18 ('invalid' for no valid
+    reply)."""
     reply = llm.chat([{"role": "system", "content": REFLECT_SYSTEM}, {"role": "user", "content": user}],
                      schema=REFLECT_SCHEMA)
     try:
@@ -788,7 +794,7 @@ def repeat_run(llm: OllamaClient, times: int, name: str, wording: str, played: I
     out = []
     for k, intent in enumerate(played.intents):
         first = intent_ids(events, intent.text)[0]
-        seen = repeat(llm, times, lambda m, text=intent.text: facts_key(llm_parse(m, text)[0]))
+        seen = repeat(llm, times, lambda m, text=intent.text: facts_key(llm_parse(m, text, guards=False)[0]))  # M17: raw
         out.append(repeat_row(name, wording, k, first, "parse", intent.text, facts_key(parsed.get(first)), seen))
     for r in reflects:
         text = received[r["intent_id"]]

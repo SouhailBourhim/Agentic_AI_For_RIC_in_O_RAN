@@ -69,7 +69,7 @@ def parse_check(instances: list[Instance]) -> list[dict]:
     rows = []
     for inst in instances:
         for k, intent in enumerate(inst.intents, 1):
-            facts, latency, _ = llm_parse(llm, intent.text)
+            facts, latency, _, _ = llm_parse(llm, intent.text)
             verdict = score_one(intent.expected, facts)
             rows.append({"instance": inst.name, "intent": k, "text": intent.text, "correct": verdict["correct"],
                          "wrong_fields": " ".join(f for f, ok in verdict["fields"].items() if not ok), "latency_s": round(latency, 2)})

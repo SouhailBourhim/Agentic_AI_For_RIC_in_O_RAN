@@ -184,12 +184,11 @@ def test_llm_only_uses_the_verifier_and_the_runner_and_no_rl(tmp_path) -> None:
 
 
 def test_proposed_goes_through_the_verifier_and_a_second_intent_waits_its_turn(tmp_path, tiny_policy_file) -> None:
-    two = Scenario("s3", "two", 60, (ScenarioIntent(5.0, "first", facts(30.0, urllc=10.0), 5.0),
-                                     ScenarioIntent(6.0, "second", facts(30.0, embb=10.0), 6.0),))
+    two = Scenario("s3", "two", 60, (ScenarioIntent(5.0, "Guarantee 10 Mb/s to URLLC", facts(30.0, urllc=10.0), 5.0),
+                                     ScenarioIntent(6.0, "Guarantee 10 Mb/s to eMBB", facts(30.0, embb=10.0), 6.0),))
     parse = lambda **k: json.dumps(facts(30.0, **k))
     objective = lambda **k: tool_call("set_rl_objective", importance={"embb": 3, "urllc": 4, "be": 3}, min_thr_mbps=k, duration_s=30.0)
-    reflect = json.dumps({"decision": "done", "reason": "ok"})
-    llm = FakeLLM([parse(urllc=10.0), objective(urllc=10.0), reflect, parse(embb=10.0), objective(embb=10.0), reflect])
+    llm = FakeLLM([parse(urllc=10.0), objective(urllc=10.0), parse(embb=10.0), objective(embb=10.0)])  # reflect: a rule
     work = run_once(RunSpec("t", "s3", "proposed", 1), two, tmp_path / "run", tiny_policy_file, llm)
     _, events = metrics.load_run(work)
     applied = [(e["intent_id"], e["ts_backend"]) for e in events if e["event"] == "applied"]
@@ -201,7 +200,8 @@ def test_proposed_goes_through_the_verifier_and_a_second_intent_waits_its_turn(t
 def test_the_run_stops_on_time_with_an_agent_still_working(tmp_path) -> None:
     parse = json.dumps(facts(300.0, urllc=18.0, max_latency_ms=5.0))  # far longer than the run
     llm = FakeLLM([parse, *[tool_call("set_slice_share", embb=0.3, urllc=0.5, be=0.2)] * 3])
-    scenario = Scenario("s2", "short", 30, (ScenarioIntent(1.0, "x", facts(300.0, urllc=18.0, max_latency_ms=5.0), 1.0),))
+    text = "URLLC: at least 18 Mb/s with latency below 5 ms"
+    scenario = Scenario("s2", "short", 30, (ScenarioIntent(1.0, text, facts(300.0, urllc=18.0, max_latency_ms=5.0), 1.0),))
     work = run_once(RunSpec("t", "s2", "llm_only", 1), scenario, tmp_path / "run", None, llm)
     kpis, events = metrics.load_run(work)
     assert kpis["urllc"]["t"][-1] == 30.0 and events[-1]["event"] == "run_over"
@@ -244,21 +244,26 @@ def test_the_first_objective_keeps_the_default_weights_when_no_priority_was_stat
 
     parse = json.dumps(facts(100.0, urllc=10.0))
     call = tool_call("set_rl_objective", importance={"embb": 2, "urllc": 8, "be": 2}, min_thr_mbps={"urllc": 10.0}, duration_s=100.0)
-    record = scripted_agent(ric_db, tiny_policy_file, FakeLLM([parse, call]), "x")
+    record = scripted_agent(ric_db, tiny_policy_file, FakeLLM([parse, call]), "Guarantee 10 Mb/s to URLLC")
     assert record.state == "applied" and record.objective.weights == DEFAULT_OBJECTIVE.weights
 
 
 def test_a_stated_priority_keeps_the_models_weights(ric_db, tiny_policy_file) -> None:
     parse = json.dumps({**facts(100.0, urllc=10.0), "priority": "urllc"})
     call = tool_call("set_rl_objective", importance={"embb": 2, "urllc": 8, "be": 2}, min_thr_mbps={"urllc": 10.0}, duration_s=100.0)
-    record = scripted_agent(ric_db, tiny_policy_file, FakeLLM([parse, call]), "x")
+    record = scripted_agent(ric_db, tiny_policy_file, FakeLLM([parse, call]), "Prioritise URLLC with 10 Mb/s")
     assert record.objective.weights.urllc == pytest.approx(8 / 12)
 
 
 def test_a_revision_may_not_be_asked_for_above_the_good_enough_line(ric_db, tiny_policy_file) -> None:
-    """Compliance is computed in code; a small model asked for a revision at 95 % (M08a)."""
+    """Compliance is computed in code; a small model asked for a revision at 95 % (M08a). Since M18 the decision is
+    the rule too, and no model is asked."""
     parse = json.dumps(facts(100.0, urllc=1.0))
     call = tool_call("set_rl_objective", importance={"urllc": 5}, min_thr_mbps={"urllc": 1.0}, duration_s=100.0)
-    revise = json.dumps({"decision": "revise", "reason": "the model is unsure"})
-    record = scripted_agent(ric_db, tiny_policy_file, FakeLLM([parse, call, revise]), "x", observe_s=5.0, max_revisions=1)
+    llm = FakeLLM([parse, call])
+    record = scripted_agent(ric_db, tiny_policy_file, llm, "Guarantee 1 Mb/s to URLLC", observe_s=5.0, max_revisions=1)
     assert record.state == "applied" and record.supersedes is None
+    assert len(llm.requests) == 2  # parse and plan: reflect asks no model
+    from store.events import read_events
+    reflect = [e["data"] for e in read_events() if e["event"] == "agent_step" and e["data"]["node"] == "reflect"][0]
+    assert reflect["decision"] == "done" and min(reflect["compliance"].values()) >= 0.9  # the premise: above the line

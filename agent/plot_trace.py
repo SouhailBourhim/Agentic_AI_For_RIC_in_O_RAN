@@ -81,7 +81,7 @@ def plot(data: dict[str, np.ndarray], steps: list[dict], summary: dict, label: s
     start = 0.0
     for e in steps:
         node, end = e["data"]["node"], e["t_wall"]
-        llm_node = "latency_s" in e["data"]
+        llm_node = (e["data"].get("latency_s") or 0) > 0  # since M18 reflect logs 0.0: a rule, not an LLM call
         top.barh(rows[node], max(end - start, 0.05), left=start, height=0.55,
                  color=BAR_LLM if llm_node else BAR, edgecolor=SURFACE, linewidth=2)
         top.text(end + 0.1, rows[node], step_label(e["data"]), va="center", fontsize=8, color=TEXT_MUTED)

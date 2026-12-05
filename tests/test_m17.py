@@ -6,7 +6,7 @@ import json
 import numpy as np
 import pytest
 
-from agent.llm import FakeLLM, tool_call
+from agent.llm import FakeLLM
 from eval import m17 as M
 from eval import m17_harvest as H
 from eval.m09i import sample
@@ -442,24 +442,13 @@ def test_the_model_s_decision_is_read_before_the_agent_s_override() -> None:
     assert M.model_decision({"decision": "done", "reason": "targets met"}) == "done"
 
 
-def test_the_reflect_prompt_is_the_one_the_agent_sends(ric_db, tiny_policy_file) -> None:
-    from conftest import run_agent, start_cell
-    from store.events import read_events
-
-    cell = start_cell(ric_db, tiny_policy_file)
-    cell.run(10)
-    facts = json.dumps({"understood": True, "clarification": None, "priority": None,
-                        "min_thr_mbps": {"embb": None, "urllc": 5.0, "be": None}, "max_latency_ms": 50.0,
-                        "duration_s": 600.0})
-    objective = tool_call("set_rl_objective", importance={}, min_thr_mbps={"embb": None, "urllc": 5.0, "be": None},
-                          max_latency_ms=50.0, duration_s=600.0)
-    llm = FakeLLM([facts, objective, json.dumps({"decision": "done", "reason": "met"})])
-    text = "URLLC: 5 Mb/s under 50 ms for 10 minutes"
-    run_agent(ric_db, text, "eval", llm=llm, runner=cell, observe_s=5.0, max_revisions=1)
-    logged = [e["data"] for e in read_events() if e["event"] == "agent_step" and e["data"]["node"] == "reflect"][0]
-    assert list(logged["compliance"]) == ["urllc_min_thr", "urllc_latency"]  # two keys, not in sorted order
-    sent = llm.requests[-1]["messages"][-1]["content"]
-    assert M.reflect_prompt(text, logged["compliance"], 5.0) == sent
+def test_the_reflect_prompt_is_the_one_the_agent_sent_in_m17() -> None:
+    """Until M18 the agent sent this prompt (agent/graph.py:401 at the M17 freeze, 18e128d). Reflect is a rule
+    since M18, so the repeat is checked against that line's output, written out: the compliance keys in the order
+    tools.compliance logged them (target, then bound), not sorted."""
+    compliance = {"urllc_min_thr": 0.85, "urllc_latency": 1.0}
+    sent = 'Operator request: URLLC: 5 Mb/s under 50 ms\nCompliance over the last 20 s: {"urllc_min_thr": 0.85, "urllc_latency": 1.0}'
+    assert M.reflect_prompt("URLLC: 5 Mb/s under 50 ms", compliance, 20.0) == sent
 
 
 def test_repeat_run_resends_each_parse_and_reflection_and_compares_with_the_log() -> None:

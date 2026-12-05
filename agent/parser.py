@@ -18,12 +18,15 @@ Rules, applied to the text in lower case and without accents, split into clauses
 - "latence/latency ... Y ms" = the URLLC latency bound;
 - prioriser/prioritise/protect/favour <slice> = the priority slice;
 - "pendant/for/durant N min|s|h" = duration (null when not stated).
+
+`grounding` (M18) is the other half of this file: deterministic guards on the LLM's parse, so the
+model cannot hand the verifier a slice or a priority the text does not state.
 """
 
 import re
 import unicodedata
 
-from agent.schema import ParsedIntent, SliceNumbers, clarify
+from agent.schema import NOTHING_TO_DO, ParsedIntent, SliceNumbers, clarify
 from verifier.objective import SLICES
 
 
@@ -110,3 +113,76 @@ def parse_facts(text: str) -> ParsedIntent:
         max_latency_ms=bound,
         duration_s=duration_s(norm),
     )
+
+
+# ---------------------------------------------------------------- M18: guards on the LLM's parse
+# Each guard applies a label rule of eval/intents/README.md, on the normalised text. They only
+# turn a reply into a question (G1, G2) or drop a priority (G3): they never add a fact.
+
+# Rule 4's closed list and rule 8's variants, with their French forms, hyphens and inflections (an
+# inflection must not turn a right reply into a question): words that name a slice without its
+# name. Checked together with SLICE_PATTERNS, the names themselves (unchanged, so the rule
+# parser's reference scores stay comparable).
+SLICE_WORDS = {
+    "embb": r"\bvideos?\b|\bstreaming\b|\bhaut[ -]debit\b",
+    "urllc": (r"(?<!non-)(?<!non )\bcritical\b|\b(?:slice|tranche) critique\b|\breal[ -]?time\b|\btemps[ -]reel\b"
+              r"|\brobot(?:s|ic|ique|iques)?\b|\b(?:ultra[ -]?)?low[ -]?latenc(?:y|ies)\b"
+              r"|\b(?:(?:ultra|tres)[ -]?)?faible latence\b|\blatence (?:(?:ultra|tres)[ -]?)?faible\b"),
+    "be": r"\bbackground\b|\bback-?ups?\b|\btrafic de fond\b|\ble reste\b",
+}
+# Rule 9: the cell controls the downlink. "montant" only as a direction ("débit montant"), not
+# "le montant" (the amount). "upload" is not in rule 9's list but is a rate for the uplink.
+UPLINK = re.compile(r"\bup-?links?\b|\bupstream\b|\bupload\w*"
+                    r"|\b(?:debits?|liens?|liaisons?|voies?|sens|trafics?|flux)\s+montant(?:e|s|es)?\b")
+# Rule 2's words, by their stems: broader than PRIORITY above, so that an inflection the parser
+# does not list ("protects", "favorise") never makes G3 drop a priority the operator stated.
+PRIORITY_WORD = re.compile(r"\b(?:priori\w*|protect\w*|proteg\w*|favou?r\w*|favoris\w*)")
+
+UPLINK_QUESTION = ("La cellule ne contrôle que le sens descendant : un débit montant est hors périmètre. / "
+                   "The cell controls the downlink only: an uplink rate is out of scope.")
+SLICE_NAMES = {"embb": "eMBB", "urllc": "URLLC", "be": "best effort"}
+
+
+def used_slices(facts: ParsedIntent) -> list[str]:
+    """The slices a parse puts something on: a throughput target, the priority, URLLC for a latency bound."""
+    used = [s for s in SLICES if getattr(facts.min_thr_mbps, s) is not None]
+    if facts.priority is not None:
+        used.append(facts.priority)
+    if facts.max_latency_ms is not None:
+        used.append("urllc")
+    return list(dict.fromkeys(used))  # in order, once each
+
+
+def names_slice(norm: str, slice_: str) -> bool:
+    """Whether the normalised text names the slice: its name, or a word of rule 4 / rule 8."""
+    return re.search(SLICE_PATTERNS[slice_], norm) is not None or re.search(SLICE_WORDS[slice_], norm) is not None
+
+
+def grounding(facts: ParsedIntent, text: str) -> tuple[ParsedIntent, list[str]]:
+    """M18's guards on an understood parse: (the facts to use, the guards that changed them).
+
+    M17 found replies the verifier cannot catch, because their values are legal: a slice picked
+    when the text names none, an uplink rate read as downlink, a priority made from a guarantee.
+    Plain Python, so the same text and reply always give the same result:
+    - G2 (rules 9, 11): an uplink word -> ask back; the whole message is out of scope;
+    - G3 (rule 2): a priority with no priority word in the text is dropped, the rest kept;
+    - G1 (rules 4, 5, 8): every slice the facts use must be named -> otherwise ask which.
+    G3 runs before G1, so an invented priority on an unnamed slice is dropped, not asked about.
+    """
+    if not facts.understood:
+        return facts, []
+    norm = normalise(text)
+    if UPLINK.search(norm):
+        return clarify(UPLINK_QUESTION), ["G2"]
+    fired = []
+    if facts.priority is not None and not PRIORITY_WORD.search(norm):
+        facts = facts.model_copy(update={"priority": None})
+        fired.append("G3")
+    unnamed = [s for s in used_slices(facts) if not names_slice(norm, s)]
+    if unnamed:
+        name = SLICE_NAMES[unnamed[0]]
+        return clarify(f"La demande ne nomme pas le slice {name} : lequel ? / "
+                       f"The request does not name the {name} slice: which slice do you mean?"), [*fired, "G1"]
+    if not facts.states_something():  # the dropped priority was all there was
+        return clarify(NOTHING_TO_DO), fired
+    return facts, fired

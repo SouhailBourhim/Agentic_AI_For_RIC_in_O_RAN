@@ -61,7 +61,7 @@ and three phones, with the FlexRIC controller) running in Docker.
 
 | Component | Its job | What it is never allowed to do |
 |---|---|---|
-| **LLM agent** (LangGraph, qwen3:8b via Ollama) | Understand the request, choose an objective, judge whether it worked | Touch the radio, set the resource split, or skip the verifier |
+| **LLM agent** (LangGraph, qwen3:8b via Ollama) | Understand the request and choose an objective (since M18, code checks its reading and judges whether it worked) | Touch the radio, set the resource split, or skip the verifier |
 | **Verifier** (plain Python, 8 checks) | Accept or reject every objective, with a reason in numbers | Use an LLM, randomness, the network or the clock |
 | **RL controller** (TQC since M16, goal-conditioned) | Split the cell's resource blocks between three slices every second | Wait for the LLM: it runs on its own loop |
 | **Operator console** | Confirm or refuse each change, with a timeout | Be reachable from the chat interface |

@@ -129,7 +129,7 @@ def check() -> None:
     tool = remote.chat([{"role": "system", "content": PLAN_SYSTEM["proposed"]}, {"role": "user", "content": user}],
                        tools=tools.definitions("proposed"))
     print(f"tool call: {[(c.name, c.arguments) for c in tool.tool_calls]}, {tool.latency_s:.1f} s")
-    facts, latency, attempts = llm_parse(remote, "Assure au moins 12 Mb/s au slice best effort pendant 40 minutes.")  # not an annotated intent
+    facts, latency, attempts, _ = llm_parse(remote, "Assure au moins 12 Mb/s au slice best effort pendant 40 minutes.")  # not an annotated intent
     print(f"parse: {facts.model_dump() if facts else None}, {latency:.1f} s, {attempts} attempt(s)")
     if not tool.tool_calls or facts is None:
         raise SystemExit(f"{NIM_MODEL} can't serve the agent here: "

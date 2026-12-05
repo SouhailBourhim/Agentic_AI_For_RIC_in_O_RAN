@@ -163,7 +163,11 @@ pseudonym and the thread (French law's short-quotation exception asks for the au
    VLAN, an interface) is read as this cell: the request is judged on what it asks.
 8. **Rule 4's list is closed.** A use case it doesn't list (voice, VoIP, gaming, AR, vehicles,
    drones, ferries) doesn't name a slice by itself; a text that also uses a rule-4 word
-   ("real-time", "low latency", "ultra-low latency", "robots") does.
+   ("real-time", "low latency", "ultra-low latency", "robots") does. *Added for M18, before its
+   labels (no M17 label depends on it, see Labels):* the French forms of these variants count
+   the same ("temps réel", "latence faible", "latence très / ultra-faible", "très / ultra-faible
+   latence", "tranche critique"), and so do hyphens and inflections ("temps-réel", "haut-débit",
+   "low latencies", "robotic", "robotique", "back-ups").
 9. **Direction.** The cell controls downlink: "downlink", "downstream", "descendant" are a
    minimum throughput like any other; a rate for the uplink ("uplink", "upstream", "montant") is
    out of scope, so `understood: false`.

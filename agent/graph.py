@@ -8,9 +8,11 @@
                                                                   reflect: revise ─> plan (at most 1)
 
 Each node is a plain function of the state, returning the fields it changes; `route` names
-the next node. The LLM is called in three places only: parse (structured JSON), plan (one tool
-call) and reflect (structured JSON). With ctx.llm None the same graph runs as the rule-based
-agent (regex parse, fixed decision rule), used in CI and as a fallback.
+the next node. The LLM is called in two places only: parse (structured JSON, then the
+deterministic guards of agent/parser.py grounding) and plan (one tool call). Reflect is a rule
+since M18: revise when a target is met less than Settings.good_enough of the time. With ctx.llm
+None the same graph runs as the rule-based agent (regex parse, fixed decision rule), used in CI
+and as a fallback.
 
 Every node logs an `agent_step` event; nothing here touches the RAN: configuration changes go
 through propose_objective / set_slice_share, i.e. the verifier, then agent/apply.py.
@@ -25,8 +27,8 @@ from pydantic import ValidationError
 from agent import tools
 from agent.apply import apply_intent, backend_now, decision_dict
 from agent.intents import expire_pending
-from agent.parser import parse_facts
-from agent.prompts import LLM_ONLY_PLAN, PARSE_VERSION, PLAN_SYSTEM, REFLECT_SYSTEM, parse_messages
+from agent.parser import grounding, parse_facts
+from agent.prompts import LLM_ONLY_PLAN, PARSE_VERSION, PLAN_SYSTEM, parse_messages
 from agent.schema import DEFAULT_DURATION_S, NOTHING_TO_DO, SCOPE_HINT, ParsedIntent, clarify, stated_changes
 from agent.tools import AgentContext
 from store import intents
@@ -38,9 +40,6 @@ from verifier.verify import Offer
 DEMO_RULE = ("\nDEMO MODE: keep min_thr_mbps, max_latency_ms and duration_s exactly as extracted. "
              "If the verifier rejects them, call finish with its reason; never lower them.")
 SCRATCH_LINES = 8  # the plan step sees only the latest tool results: small context for an 8B model
-REFLECT_SCHEMA = {"type": "object", "properties": {"decision": {"type": "string", "enum": ["done", "revise"]},
-                                                   "reason": {"type": "string"}},
-                  "required": ["decision", "reason"]}
 
 
 class AgentState(TypedDict, total=False):
@@ -66,9 +65,13 @@ class AgentState(TypedDict, total=False):
     reason: str
 
 
-def llm_parse(llm, text: str) -> tuple[ParsedIntent | None, float, int]:
-    """The parse step with an LLM: (facts or None, total latency, attempts). One retry on an
-    invalid reply. Shared by the graph and the extraction score (eval/extraction.py)."""
+def llm_parse(llm, text: str, guards: bool = True) -> tuple[ParsedIntent | None, float, int, list[str]]:
+    """The parse step with an LLM: (facts or None, total latency, attempts, guards that fired). One
+    retry on an invalid reply. Shared by the graph and the extraction score (eval/extraction.py).
+
+    The agent always applies the guards (agent/parser.py grounding, M18). `guards=False` gives the
+    reply before the guards (after the nothing-to-do check above), so an evaluation can score both
+    arms from the same reply: grounding is a pure function of the reply and the text."""
     latency = 0.0
     for attempt in (1, 2):
         reply = llm.chat(parse_messages(text), schema=ParsedIntent.model_json_schema())
@@ -79,8 +82,22 @@ def llm_parse(llm, text: str) -> tuple[ParsedIntent | None, float, int]:
             continue
         if facts.understood and not facts.states_something():
             facts = clarify(NOTHING_TO_DO)  # "understood" with nothing to do is not understood
-        return facts, latency, attempt
-    return None, latency, 2
+        facts, fired = grounding(facts, text) if guards else (facts, [])
+        return facts, latency, attempt, fired
+    return None, latency, 2, []
+
+
+def reflect_decision(compliance: dict[str, float], good_enough: float) -> tuple[str, str]:
+    """The reflect step (M18: a rule, no LLM): revise when a target is met less than `good_enough`
+    of the time, otherwise done.
+
+    Until M17 an LLM decided, and the agent overrode only "revise" with every target met. M17 saw
+    the other error, "0.85 meets the requirement of 90 %" -> done, twice; a symmetric override would
+    have left the model's answer with no effect, so the call was removed."""
+    missed = [k for k, v in compliance.items() if v < good_enough]
+    if missed:
+        return "revise", f"met less than {good_enough:.0%} of the time: {', '.join(missed)}"
+    return "done", f"every target met at least {good_enough:.0%} of the time"
 
 
 def run_intent(ctx: AgentContext, intent_id: str) -> AgentState:
@@ -130,10 +147,10 @@ def build_graph(ctx: AgentContext):  # noqa: C901 (one closure per node, kept to
     # ------------------------------------------------------------------ parse
     def parse(state: AgentState) -> dict:
         if ctx.llm is None:
-            facts, latency, attempts = parse_facts(state["text"]), 0.0, 0
+            facts, latency, attempts, fired = parse_facts(state["text"]), 0.0, 0, []
         else:
-            facts, latency, attempts = llm_parse(ctx.llm, state["text"])
-        step(state, "parse", prompt=PARSE_VERSION, latency_s=round(latency, 2), attempts=attempts,
+            facts, latency, attempts, fired = llm_parse(ctx.llm, state["text"])
+        step(state, "parse", prompt=PARSE_VERSION, latency_s=round(latency, 2), attempts=attempts, guards=fired,
              facts=facts.model_dump() if facts else None)
         if facts is None:
             return reject(state, "agent: the model returned no valid parse (twice)")
@@ -353,9 +370,10 @@ def build_graph(ctx: AgentContext):  # noqa: C901 (one closure per node, kept to
         for record in intents.in_states(conn, ("received",)):
             if not intents.claim(conn, record.intent_id, "received", "processing", ctx.now_wall()):
                 continue
-            facts, latency, attempts = llm_parse(ctx.llm, record.text) if ctx.llm is not None else (parse_facts(record.text), 0.0, 0)
-            step(state, "parse", prompt=PARSE_VERSION, latency_s=round(latency, 2), attempts=attempts, joined=record.intent_id,
-                 facts=facts.model_dump() if facts else None)
+            facts, latency, attempts, fired = (llm_parse(ctx.llm, record.text) if ctx.llm is not None
+                                               else (parse_facts(record.text), 0.0, 0, []))
+            step(state, "parse", prompt=PARSE_VERSION, latency_s=round(latency, 2), attempts=attempts, guards=fired,
+                 joined=record.intent_id, facts=facts.model_dump() if facts else None)
             if facts is None or not facts.understood:
                 intents.set_state(conn, record.intent_id, "rejected", ctx.now_wall(), reason="not understood while joining")
                 log_event("agent", "agent_done", record.intent_id, now, {"outcome": "rejected", "reason": "not understood"})
@@ -392,26 +410,10 @@ def build_graph(ctx: AgentContext):  # noqa: C901 (one closure per node, kept to
     def reflect(state: AgentState) -> dict:
         comp = state.get("compliance") or {}
         if state["revisions"] >= s.max_revisions:
-            decision, reason, latency = "done", "revision limit reached", 0.0
-        elif ctx.llm is None:
-            missed = [k for k, v in comp.items() if v < 0.9]
-            decision = "revise" if missed else "done"
-            reason, latency = (f"missed: {', '.join(missed)}" if missed else "every target met"), 0.0
+            decision, reason = "done", "revision limit reached"
         else:
-            user = f"Operator request: {state['text']}\nCompliance over the last {s.observe_s:g} s: {json.dumps(comp)}"
-            reply = ctx.llm.chat([{"role": "system", "content": REFLECT_SYSTEM}, {"role": "user", "content": user}],
-                                 schema=REFLECT_SCHEMA)
-            latency = reply.latency_s
-            try:
-                parsed = json.loads(reply.content)
-                decision, reason = parsed["decision"], str(parsed["reason"])
-            except (ValueError, KeyError, TypeError):
-                decision, reason = "done", "no valid reflection; keeping the objective"
-            if decision not in ("done", "revise"):
-                decision = "done"
-            if decision == "revise" and comp and min(comp.values()) >= s.good_enough:  # M08a: asked for at 95 %
-                decision, reason = "done", f"every target met at least {s.good_enough:.0%} of the time"
-        step(state, "reflect", decision=decision, reason=reason, compliance=comp, latency_s=round(latency, 2))
+            decision, reason = reflect_decision(comp, s.good_enough)
+        step(state, "reflect", decision=decision, reason=reason, compliance=comp, latency_s=0.0)
         if decision == "revise":
             return {"revisions": state["revisions"] + 1, "route": "plan",
                     "scratch": note(state, f"REFLECTION: revise the objective ({reason})")}

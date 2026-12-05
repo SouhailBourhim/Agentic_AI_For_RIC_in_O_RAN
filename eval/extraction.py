@@ -69,26 +69,27 @@ def score_one(expected: dict, got: ParsedIntent | None) -> dict:
             "json_valid": True, "fields": fields}
 
 
-def evaluate(parser: str, split: str, intents: list[dict] | None = None, llm=None) -> dict:
-    """Run the parser on every intent of the split and summarise."""
+def evaluate(parser: str, split: str, intents: list[dict] | None = None, llm=None, guards: bool = True) -> dict:
+    """Run the parser on every intent of the split and summarise. `guards=False` scores the model's own
+    reply, without the agent's guards (M18 scores both arms from these replies)."""
     rows = intents if intents is not None else load_intents(split)
     if parser != "rules" and llm is None:
         llm = OllamaClient(model=parser)
     items, latencies = [], []
     for row in rows:
         if parser == "rules":
-            got, latency = parse_facts(row["text"]), 0.0
+            got, latency, fired = parse_facts(row["text"]), 0.0, []
         else:
-            got, latency, _ = llm_parse(llm, row["text"])
+            got, latency, _, fired = llm_parse(llm, row["text"], guards=guards)
         latencies.append(latency)
         verdict = score_one(row["expected"], got)
         items.append({"id": row["id"], "text": row["text"], **verdict,
-                      "got": got.model_dump() if got is not None else None})
+                      "got": got.model_dump() if got is not None else None, "guards": fired})
     understood_rows = [i for i, r in zip(items, rows) if r["expected"]["understood"]]
     per_field = {f: sum(i["fields"].get(f, False) for i in understood_rows) / max(1, len(understood_rows))
                  for f in FIELDS}
     return {
-        "parser": parser, "prompt": PARSE_VERSION, "split": split, "n": len(items),
+        "parser": parser, "prompt": PARSE_VERSION, "guards": guards and parser != "rules", "split": split, "n": len(items),
         "correct": sum(i["correct"] for i in items),
         "accuracy": sum(i["correct"] for i in items) / max(1, len(items)),
         "understood_agreement": sum(i["understood_ok"] for i in items) / max(1, len(items)),

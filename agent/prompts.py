@@ -4,7 +4,8 @@
   the tuning split (t01 FR, t02 EN, t15 ambiguous). The held-out split was committed before
   this prompt existed and is never used to tune it.
 - PLAN: choose exactly one tool (native tool calling), per mode.
-- REFLECT: read the deterministic compliance numbers and decide done or revise.
+- REFLECT: until M17, read the deterministic compliance numbers and decide done or revise. Since M18
+  that decision is a rule (agent/graph.py reflect_decision); the prompt is kept as M17's record.
 """
 
 import json
@@ -100,6 +101,11 @@ slices share the cell: embb, urllc, be. Call exactly ONE tool per turn.
 - If the verifier rejected your last split, read its reason and correct it.
 - Call finish only if the request cannot be served, with a one-sentence reason."""}  # v2 = revision 2 (sha bf92d8117b)
 
+# M17's record only: the agent no longer sends these (M18 made reflect a rule, agent/graph.py
+# reflect_decision). eval/m17.py --repeat-calls re-sends M17's logged reflect prompts with them.
+REFLECT_SCHEMA = {"type": "object", "properties": {"decision": {"type": "string", "enum": ["done", "revise"]},
+                                                   "reason": {"type": "string"}},
+                  "required": ["decision", "reason"]}
 REFLECT_SYSTEM = """You check whether an applied objective achieved the operator's request. You get
 the share of the last ticks in which each target and the latency bound were met (1.0 = always).
 Reply ONLY with JSON: {"decision": "done" or "revise", "reason": "one sentence"}.

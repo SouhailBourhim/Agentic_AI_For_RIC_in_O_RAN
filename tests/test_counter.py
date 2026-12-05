@@ -193,7 +193,7 @@ def test_the_model_can_take_the_offer(ric_db, cell) -> None:
     state = verifier_state(ric_db)
     big = objective_from_decision({}, {"urllc": 60.0}, None, 600.0, state.now_s)
     urllc = with_offer(verify(big, state), big, state).offer.min_thr_mbps.urllc
-    llm = FakeLLM([parse(60), call(60.0), call(urllc), json.dumps({"decision": "done", "reason": "ok"})])
+    llm = FakeLLM([parse(60), call(60.0), call(urllc)])
     record = run_agent(ric_db, TEXT, "eval", llm=llm, runner=cell, observe_s=5.0, offers=True)
     assert record.state == "applied" and record.objective.min_thr_mbps.urllc == urllc
 
