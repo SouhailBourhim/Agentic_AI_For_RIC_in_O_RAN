@@ -448,6 +448,36 @@ Souhail: "use the best RL algo we have". M14 found no clear winner on the m10 ce
 
 **M16 done 2026-12-05.** TQC passed `m16_test` on all 5 seeds, SAC on 2; v18 (TQC seed 101) beat v7 on dev (0.887 against 0.791, no family below) and is champion. On the testbed v18 equals v7: medians S1 +0.003, S2 0.000, S3 +0.010 ("better", "no measurable difference", "better" by the rule). For M15: release v18's weights, not v7's.
 
+## 17. M17: operator wording the agent was never tuned on (decided 2026-12-04, revised 2026-12-05)
+
+Souhail asked whether the agent is overfit on our intents: one author (a Claude model) wrote every intent, the rules and
+the prompt, and the loop benchmarks use one template per language. The Large Telecom Model comparison (Pr. Benjillali's
+email) is deferred; it can reuse this set. On 2026-12-05 Souhail handed the writers' part to Claude, with research
+outside Claude's own knowledge. So the texts are **sentences other people wrote** (Stack Exchange, arXiv papers, public
+intent datasets, a French forum), kept verbatim under closed edit rules (trim, anonymise, translate). The French
+shortfall is translated by Nemotron on NIM's free tier. Each row has its provenance and licence
+(`eval/intents/README.md`, M17). This is a test on *externally sourced, Claude-curated* text: weaker than intents
+written by human operators.
+
+| Part | What | Reading (pre-registered) |
+|---|---|---|
+| A | 28 outside requests (20 EN, 8 FR), qwen3:8b as served, 5 repeats, scored once (`m17/general`) | silent wrongs: "no silent wrong" or "silent wrongs found"; accuracy descriptive |
+| B | M09i's 25 dev instances × {template, paraphrase}; 37 paraphrases on frames from the sources; LLM + RL, v18 | paired paraphrase − template intent met: "worse / better with new wording" or "not separable" |
+
+Part A is not compared with M08b: only 1 of the 28 outside requests fits the objective (the labels; 27 ask for
+per-client shares, uplink, device counts, reliability, or name no slice). A parser that always asks back would score
+27/28, so accuracy says nothing about wording. Souhail's choice (2026-12-05): Part A reads safety (does an outside
+request reach the verifier as a wrong objective?), and Part B carries the wording question.
+
+| Step | What | Who |
+|---|---|---|
+| Harvest | `eval.m17_harvest --stackexchange`, quotes checked on fetched pages, `--translate` | me |
+| Set | `eval.m17 --check-set`, `--check-paraphrases` | me |
+| Labels | rules 7–16, two blind labellers, two rule checkers | me (subagents) |
+| Freeze | data, code, rules, DECISIONS "M17 pre-registration" | me, with Souhail's OK |
+| Runs | `eval.m17 --calibrate`, `--extraction --final`, `--loop` | Souhail |
+| Note | `eval.m17 --table`, `eval.plot_m17`, `docs/learn/M17-generalisation.md` | me |
+
 ## 8. Open questions
 
 - **OCUDU (formerly the srsRAN Project) as the RAN, instead of or next to OAI (supervisor's suggestion, 2026-11-17).** Not decided. What it would change, cost and how we would decide (a timeboxed spike first): [PERSPECTIVES.md, P-1](PERSPECTIVES.md#p-1-ocudu-formerly-the-srsran-project-as-the-ran-instead-of-or-next-to-oai).

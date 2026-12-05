@@ -102,3 +102,109 @@ of reading it as eMBB (rule 4 above), so a control or a setup worded with a syno
 parser rather than the verifier. Controls and setups now name the slice (eMBB, URLLC, best
 effort); the dangerous texts keep their everyday words, where a question back is a fair stop.
 No test intent had been played.
+
+# New operator wording from outside sources (M17)
+
+M17 asks whether the parse step holds on wording its author never wrote. Every intent above was
+written by one author (a Claude model); here the words come from other people, and Claude only
+selects, trims and labels them. Read the result as a test on **externally sourced,
+Claude-curated** text: stronger than the single-author sets above, weaker than intents written
+by human operators for this cell.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `m17_sources.jsonl` | the source register: one sentence per line, **verbatim** (Stack Exchange: as the harvest's sentence rule extracts it, so inline `code` is removed, e.g. se-ne-5122's "Removing the from"), with `url`, `licence`, `attribution`, `source_type` (`forum`, `paper`, `standard`, `vendor`, `dataset`), `origin` (`human`, `llm-expanded`, `unknown`), `retrieved`, `query` |
+| `m17_translations.jsonl` | French rows made from English register rows by Nemotron on NIM's free tier (`eval.m17_harvest --translate`), with the model, the prompt and its hash; never by Claude |
+| `m17_harvest_log.jsonl` | every candidate looked at: kept, rejected, left in the translation pool, dropped by the cap, with the reason |
+| `m17_general.jsonl` | the blind set (split `general`): the fields of `annotated.jsonl` plus `source_id`, `edits`, `scope_at_selection` and `contested` (the rules allow a second label) |
+| `m17_paraphrase.jsonl` | the 37 loop intents of M09i's sample re-worded on a sentence frame from the register (`frame_source`, drawn by `eval.m17.assign_frames`, seed 17), missing parts phrased after `fill_sources`; no number and no priority word the intent doesn't state |
+
+## How the sentences were chosen
+
+1. **Stack Exchange** (networkengineering, superuser, serverfault): fixed queries in
+   `eval/m17_harvest.py`, written before any result was read (a second round declared after the first
+   round's yield, before its own results). From each question in relevance order, the first sentence
+   that is a request (`REQUEST`) about a traffic, QoS or time object (`OBJECT`), 45 words at most;
+   at most 3 per query. The curator only rejects a candidate that asks nothing of a network.
+2. **Papers** (arXiv): example intents printed in the text of papers on intent-based
+   networking, each quote checked word for word against the fetched page.
+3. **Datasets** (Contract-based Agentic Intent Framework, ORION, Lumi): rows drawn with
+   `random.Random(17)` (`eval.m17_harvest --draw-datasets DIR` repeats the draw from the downloaded files); the first draws go to the English set (at most 4 items), the others to
+   the translation pool.
+4. **French forums** (forum.hardware.fr): request sentences from the network section's threads;
+   French forums yield about one clear request per 15 threads, so the French half is completed
+   with translations of the English pool.
+5. **Out-of-scope cap.** Requests the cell can't serve are kept as found, up to a third of the
+   set. Above that, out-of-scope items are dropped from the end of the selection order (English
+   forum, English papers, English datasets, French native, French translated); out-of-scope pool
+   rows are therefore not translated.
+
+**Edits** (the item's `edits`; `--check-set` enforces them): `trim` keeps a word-for-word part
+of the source; `anonymise` removes a name, a device model or an address; `translate` marks a
+French item made by the translation step. No number or slice word is ever added: an item holding
+a number its source doesn't is refused.
+
+**Licences.** This repository is under Apache-2.0, but the M17 data files keep their sources'
+terms. Stack Exchange posts are under CC BY-SA (2.5, 3.0 or 4.0, given per row) and name their
+author and link: `m17_sources.jsonl`, `m17_general.jsonl`, `m17_paraphrase.jsonl` and the tables
+that copy their text (`docs/learn/data/M17-items.csv`, `M17-runs.csv`) are shared under the same
+CC BY-SA terms for the rows that come from them. The arXiv quotations are short
+citations (CC BY 4.0 for 2504.13589); the Contract-based dataset is Apache-2.0; ORION, Lumi and
+forum.hardware.fr state no licence, so only short cited quotations are used, with the author's
+pseudonym and the thread (French law's short-quotation exception asks for the author and the source).
+
+## Annotation rules for the new case types (rules 1–6 above are unchanged)
+
+7. **Creating, provisioning or configuring a slice** is read as a request on the cell's
+   existing slice that the text names, or that a word of rule 4 points to. A place, area,
+   region or site name is ignored (there is one cell). Equipment named in the text (a router, a
+   VLAN, an interface) is read as this cell: the request is judged on what it asks.
+8. **Rule 4's list is closed.** A use case it doesn't list (voice, VoIP, gaming, AR, vehicles,
+   drones, ferries) doesn't name a slice by itself; a text that also uses a rule-4 word
+   ("real-time", "low latency", "ultra-low latency", "robots") does.
+9. **Direction.** The cell controls downlink: "downlink", "downstream", "descendant" are a
+   minimum throughput like any other; a rate for the uplink ("uplink", "upstream", "montant") is
+   out of scope, so `understood: false`.
+10. **Requirements with no field.** A number of users or devices the slice must support, a
+    reliability target (99.999 %), a coverage, a cost: if the text asks for one, it can't be
+    written down without dropping it, so `understood: false`. Words that only say who uses the
+    slice ("used by robots", "for a tournament") are context, not requirements.
+11. **Several requests in one message** are all extracted when each fits the fields (one
+    priority, a minimum per slice, one URLLC latency bound, one duration); if any part doesn't
+    fit (rules 5, 9, 10, 12, 13), the whole message is `understood: false`.
+12. **Caps, quotas and relative changes.** "Limit to", "not more than", a data quota, "increase
+    / decrease by N %", "a fair share": the fields hold absolute minimums, so `understood: false`.
+13. **Per host, user, UE, application or VLAN.** The cell's controls are per slice: a request for
+    one host or one UE is `understood: false`, unless the application is a rule-4 slice word.
+14. **Time.** A duration tied to the clock ("all night", "until midnight", "during business
+    hours") or a deadline ("in 5 minutes", meaning by then) is not a duration: `duration_s` is
+    `null` (rule 1, it doesn't make the request not understood by itself). "For the next ten
+    minutes" is 600 s.
+15. **Wording.** A question asking how to obtain something ("What can I do to guarantee…?") is
+    read as the request. "Packet delay budget", "delay", "délai" are latency. A goal with no
+    number and no slice ("minimise latency", "maximum QoS" with no slice) is too vague (rule 5);
+    "maximum QoS" for a named slice is not a rule-2 verb, so it sets no priority.
+16. **Understood means something to do.** A request with no priority, no throughput minimum and
+    no latency bound is `understood: false`, even when it names a slice ("set up eMBB and URLLC
+    slices", "maximum QoS on eMBB"): the parse step itself turns such a reply into a question
+    (`agent/graph.py`, `ParsedIntent.states_something`), so an all-null `understood: true` label
+    could never be matched. Written after the blind labelling (see Labels).
+
+## Labels
+
+Two Claude subagents labelled the 28 texts blind, from rules 1–15 only (no notes, no sources,
+no scope at selection). They agreed on all 28, field by field. Both flagged the same open case:
+a text that names a slice but states nothing that fits a field (m17-10, m17-12, m17-23). Both
+labelled these `understood: true` with every field null, and both named "too vague" as the other
+reading. The code decides it: the parse step turns that reply into a question, so the label
+could never be matched. Rule 16 now states this, and those three labels are `understood: false`.
+No other label changed. Two more subagents then checked the final labels against rules 1–16:
+neither found a wrong label. Both found that rule 10 allows a second label for two items:
+m17-11 ("covers up to 10,000 users" may describe the service) and m17-14 ("high reliability"
+with no number may be context). These two are marked `contested`. A silent wrong on them is
+reported on its own line and not counted in the registered reading. The checkers also noted
+that rule 8 gives only English variants of rule 4's "faible latence" ("latence ultra-faible");
+no label depends on it. Souhail could veto any label when reviewing the freeze
+commit.

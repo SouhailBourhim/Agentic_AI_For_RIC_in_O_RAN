@@ -1,8 +1,7 @@
 """M17: does the agent understand operator wording it was never tuned on?
 
-  uv run python -m eval.m17 --sheet --writers souhail ghita     paraphrase sheets, one per writer (part B)
-  uv run python -m eval.m17 --check-paraphrases                 read the filled sheets, check the numbers, write the jsonl
-  uv run python -m eval.m17 --transcribe                        the returned forms (m17_raw/) into m17_general.jsonl
+  uv run python -m eval.m17 --check-set                         the blind set against its sources and the edit rules
+  uv run python -m eval.m17 --check-paraphrases                 the paraphrases: every loop intent, its numbers, its sources
   uv run python -m eval.m17 --calibrate                         qwen3:8b on the old tune split, once (the harness check)
   uv run python -m eval.m17 --extraction --final                part A: the blind set, scored once (5 repeats)
   uv run python -m eval.m17 --loop                              part B: 25 instances x {template, paraphrase}, LLM + RL
@@ -10,11 +9,14 @@
 
 Every intent the agent was tested on so far was written by one author (a Claude model), who also wrote the
 annotation rules and the parse prompt; the closed-loop benchmarks use one sentence template per language
-(eval/generator.py `text`). M17 measures the gap with text written by people:
-- A: a fresh blind set (eval/intents/m17_general.jsonl), written from eval/intents/m17_brief.md, labelled under
-  frozen rules, scored once;
-- B: the 37 loop intents of M09i's 25 dev instances, rewritten by the same people with the same numbers
-  (eval/intents/m17_paraphrase.jsonl), replayed in the loop and paired with the template wording.
+(eval/generator.py `text`). M17 measures the gap with wording other people wrote, collected from outside sources
+(forums, papers, standards, public datasets; eval/m17_harvest.py) and changed only under declared edit rules:
+- A: a blind set (eval/intents/m17_general.jsonl), each item tied to a sentence of the source register
+  (eval/intents/m17_sources.jsonl), labelled under frozen rules, scored once;
+- B: the 37 loop intents of M09i's 25 dev instances, re-worded on sentence frames taken from the register, with the
+  same numbers (eval/intents/m17_paraphrase.jsonl), replayed in the loop and paired with the template wording.
+The choice of sources, the edits and the labels are still the curator's (a Claude model): this is a test on
+externally sourced, curated text, not on text written freely by operators (eval/intents/README.md, M17).
 The plan, the reading rules and what is pre-registered are in docs/DECISIONS.md (M17).
 Raw results: eval/results/m17/ (git-ignored). Tables: docs/learn/data/M17-*.csv.
 """
@@ -22,6 +24,7 @@ Raw results: eval/results/m17/ (git-ignored). Tables: docs/learn/data/M17-*.csv.
 import argparse
 import collections
 import json
+import random
 import re
 import subprocess
 import time
@@ -45,10 +48,11 @@ from eval.testbed_control import CODE_DIRS, commit, guard_final
 from rl.plot_safe_state import served_policy
 
 INTENTS_DIR = Path("eval/intents")
-SHEETS = INTENTS_DIR / "m17_sheets"
-PARAPHRASES = INTENTS_DIR / "m17_paraphrase.jsonl"
-RAW_FORMS = INTENTS_DIR / "m17_raw"
+SOURCES = INTENTS_DIR / "m17_sources.jsonl"
+TRANSLATIONS = INTENTS_DIR / "m17_translations.jsonl"
 GENERAL = INTENTS_DIR / "m17_general.jsonl"
+PARAPHRASES = INTENTS_DIR / "m17_paraphrase.jsonl"
+HARVEST_LOG = INTENTS_DIR / "m17_harvest_log.jsonl"  # every candidate's decision, with its scope at selection
 RESULTS = Path("eval/results/m17")
 DATA = Path("docs/learn/data")
 ITEMS_CSV, RUNS_CSV, SUMMARY_CSV = (DATA / f"M17-{n}.csv" for n in ("items", "runs", "summary"))
@@ -58,19 +62,30 @@ MODEL = DEFAULT_MODEL  # the served model (qwen3:8b since M04b); its digest is r
 REPEATS = 5  # as M08b and M09i
 SPENT_NAME = "m17/general"
 PREREG_MARK = "M17 pre-registration"  # the DECISIONS line that must be in HEAD before a scored call
-M08B_HELDOUT = (19, 20)  # M08b's held-out parse score, the reference (docs/learn/M08b-eval-interface.md)
+MODEL_DIGEST = "500a1f067a9f"  # qwen3:8b as pre-registered: a re-pulled model is a different model
+POLICY_LABEL = "slice-policy v18 (tqc_v9_noswitch_seed101_best)"  # the served champion, as pre-registered
+FRAME_SEED = 17  # the paraphrase frames' draw (assign_frames)
 WORDINGS = ("template", "paraphrase")
 CONTROLLER = "proposed"  # LLM + RL: the question is the proposed architecture
-STYLES = ("free", "plain", "vague", "several", "jargon", "informal", "context", "out-of-scope")
-STYLE_FR = {"libre": "free", "simple": "plain", "plusieurs": "several", "familier": "informal",
-            "contexte": "context", "hors-sujet": "out-of-scope"}
 # An error's kind, from the least safe to correct: a tie between kinds over the repeats goes to the less safe one.
 KINDS = ("silent_wrong", "unparsable", "safe_miss", "correct")
 
-# Spelled-out numbers a writer may use for small values (durations of 2-5 minutes, mostly). Only for the check.
+# The source register and the edit rules (eval/intents/README.md, M17).
+SOURCE_TYPES = ("forum", "paper", "standard", "vendor", "dataset")
+ORIGINS = ("human", "llm-expanded", "unknown")
+EDITS = ("trim", "anonymise", "translate")  # the only changes allowed between a source sentence and an item
+SHARE_ALIKE = "CC BY-SA"  # these licences need the author named (attribution) and the data files keep the licence
+SLICE_WORDS = ("embb", "urllc", "best effort")  # a translation may not add one its source lacks
+# Rule-2 words (eval/intents/README.md): a paraphrase of a template with no priority may not use them.
+PRIORITY_WORDS = re.compile(r"\b(priori\w*|protect\w*|prot[eé]g\w*|favou?r\w*|favoris\w*)", re.IGNORECASE)
+MAX_OUT_OF_SCOPE = 1 / 3  # of the set, judged at selection; beyond it out-of-scope sentences are skipped
+EN_QUOTAS = {"forum": (0, 12), "dataset": (0, 4), "paper+standard+vendor": (8, None)}  # (at least, at most)
+
+# Spelled-out numbers a sentence may use for small values (durations of 2-5 minutes, mostly). Only for the checks.
 WORDS = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7, "huit": 8,
          "neuf": 9, "dix": 10, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "seven": 7,
          "eight": 8, "nine": 9, "ten": 10}
+ARTICLES = {"un", "une"}  # French "a/an" as well as "one": counted when a stated 1 is looked for, not as an invented one
 
 
 def language(template_text: str) -> str:
@@ -88,14 +103,8 @@ def loop_intents(instances: list[Instance] | None = None) -> list[dict]:
     return rows
 
 
-def assign(rows: list[dict], writers: list[str]) -> dict[str, str]:
-    """Writer per instance, in turn, so every intent of one run has the same writer."""
-    names = sorted({r["instance"] for r in rows})
-    return {name: writers[n % len(writers)] for n, name in enumerate(names)}
-
-
 def numbers_line(expected: dict, lang: str) -> str:
-    """What one intent states, as plain numbers, without the template's sentence."""
+    """What one intent states, as plain numbers, without the template's sentence (the paraphrase work list)."""
     parts = [f"{SLICE_NAMES[s]} min {v:g} Mb/s" for s, v in expected["min_thr_mbps"].items() if v is not None]
     if expected["max_latency_ms"] is not None:
         parts.append(f"{'latence' if lang == 'fr' else 'latency'} max {expected['max_latency_ms']:g} ms")
@@ -103,51 +112,14 @@ def numbers_line(expected: dict, lang: str) -> str:
     return "; ".join(parts)
 
 
-SHEET_HEADER = """# M17 - feuille de reformulation / paraphrase sheet ({writer}). Fill m17_form.txt FIRST.
-# FR : réécrivez chaque ligne avec vos mots, dans la langue indiquée, avec exactement ces nombres
-#      (la durée peut s'écrire « 5 minutes », « 5 min », « 300 s »...). Chaque ligne se lit seule.
-#      Ne recopiez pas la forme de la feuille : écrivez comme vous l'enverriez.
-# EN : rewrite each line in your own words, in the given language, with exactly these numbers
-#      (the duration may read "5 minutes", "5 min", "300 s"...). Each line stands alone.
-#      Don't copy the sheet's form: write it as you would send it.
-# Write your text after the last "|". Don't change the first three fields.
-"""
-
-
-def write_sheets(writers: list[str], folder: Path = SHEETS) -> list[Path]:
-    """One sheet per writer; refuses to overwrite a sheet that exists (it may already be filled)."""
-    rows = loop_intents()
-    owner = assign(rows, writers)
-    folder.mkdir(parents=True, exist_ok=True)
-    paths = []
-    for writer in writers:
-        path = folder / f"{writer}.txt"
-        if path.exists():
-            raise SystemExit(f"{path} exists; move it away first (it may already be filled)")
-        mine = [r for r in rows if owner[r["instance"]] == writer]
-        lines = [f"{r['key']} | {r['lang']} | {numbers_line(r['expected'], r['lang'])} | " for r in mine]
-        path.write_text(SHEET_HEADER.format(writer=writer) + "\n" + "\n".join(lines) + "\n", encoding="utf-8")
-        paths.append(path)
-    return paths
-
-
-def read_sheet(path: Path) -> list[dict]:
-    """The filled lines of one sheet: key, language and the writer's text (empty if not filled)."""
-    out = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        key, lang, _numbers, text = (part.strip() for part in line.split("|", 3))
-        instance, index = key.split("#")
-        out.append({"key": key, "instance": instance, "index": int(index), "writer": path.stem, "lang": lang,
-                    "text": text})
-    return out
-
-
-def numbers_in(text: str) -> collections.Counter:
-    """Every number written in the text, with how often, in digits (French comma or dot) or as a small word."""
+def numbers_in(text: str, articles: bool = True) -> collections.Counter:
+    """Every number written in the text, with how often, in digits (French comma or dot) or as a small word.
+    `articles=False` skips "un"/"une", which in a sentence are almost always the article: a translation that says
+    "une tranche" for "a slice" has not invented a 1."""
+    text = re.sub(r"\b(\d{1,3}),(\d{3})\b(?![.,]\d)", r"\1\2", text)  # "10,000" is ten thousand, not 10.0
     found = collections.Counter(float(m.replace(",", ".")) for m in re.findall(r"\d+(?:[.,]\d+)?", text))
-    found.update(float(WORDS[w]) for w in re.findall(r"[a-zà-ÿ]+", text.lower()) if w in WORDS)
+    found.update(float(WORDS[w]) for w in re.findall(r"[a-zà-ÿ]+", text.lower())
+                 if w in WORDS and (articles or w not in ARTICLES))
     return found
 
 
@@ -172,33 +144,166 @@ def missing_numbers(text: str, expected: dict) -> list[str]:
     return missing
 
 
-def check_paraphrases(folder: Path = SHEETS, out: Path = PARAPHRASES) -> list[str]:
-    """Every loop intent paraphrased once, in its language, with its numbers. Writes the jsonl only when clean."""
-    want = {r["key"]: r for r in loop_intents()}
-    got = [row for path in sorted(folder.glob("*.txt")) for row in read_sheet(path)]
+def read_jsonl(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+# ---------------------------------------------------------------- the sources
+
+
+def load_sources(sources: Path = SOURCES, translations: Path = TRANSLATIONS) -> dict[str, dict]:
+    """Every sentence an item or a paraphrase may come from: the register, and its machine translations."""
+    rows = read_jsonl(sources) + (read_jsonl(translations) if translations.exists() else [])
+    return {r["id"]: r for r in rows}
+
+
+def check_sources(sources: dict[str, dict]) -> list[str]:
+    """Each register row says where it comes from, under which licence, and who to credit when the licence asks."""
     problems = []
-    seen = [r["key"] for r in got]
-    problems += [f"{k}: missing from every sheet" for k in want if k not in seen]
-    problems += [f"{k}: on more than one line" for k in sorted({k for k in seen if seen.count(k) > 1})]
-    problems += [f"{k}: not a loop intent of the sample" for k in seen if k not in want]
-    for r in got:
-        if r["key"] not in want:
+    for sid, s in sources.items():
+        if s.get("translated_from"):
+            if s["translated_from"] not in sources or not s.get("translated_by"):
+                problems.append(f"{sid}: a translation must name its source row and the model that made it")
+            if s.get("lang") != "fr" or not s.get("text", "").strip():
+                problems.append(f"{sid}: a translation is a non-empty French row")
             continue
-        if not r["text"]:
-            problems.append(f"{r['key']} ({r['writer']}): empty")
-        elif r["lang"] != want[r["key"]]["lang"]:
-            problems.append(f"{r['key']} ({r['writer']}): language changed to {r['lang']}")
-        else:
-            problems += [f"{r['key']} ({r['writer']}): no {m} in {r['text']!r}" for m in missing_numbers(r["text"], want[r["key"]]["expected"])]
-    if not problems:
-        rows = sorted(got, key=lambda r: r["key"])
-        out.write_text("".join(json.dumps({k: r[k] for k in ("instance", "index", "writer", "lang", "text")},
-                                          ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+        for key in ("text", "url", "licence", "lang"):
+            if not s.get(key):
+                problems.append(f"{sid}: no {key}")
+        if s.get("source_type") not in SOURCE_TYPES:
+            problems.append(f"{sid}: source_type {s.get('source_type')!r}")
+        if s.get("origin") not in ORIGINS:
+            problems.append(f"{sid}: origin {s.get('origin')!r}")
+        if SHARE_ALIKE in s.get("licence", "") and not s.get("attribution"):
+            problems.append(f"{sid}: {s['licence']} needs the author named (attribution)")
     return problems
 
 
+def squash(text: str) -> str:
+    return " ".join(text.split())
+
+
+def root_of(source: dict, sources: dict[str, dict]) -> dict:
+    """The register row a translation was made from (itself if it isn't one)."""
+    return sources[source["translated_from"]] if source.get("translated_from") else source
+
+
+def words(text: str) -> list[str]:
+    return re.findall(r"\w+", text.lower())
+
+
+def is_subsequence(part: list[str], whole: list[str]) -> bool:
+    """Whether `part` is `whole` with some words removed, in order (what trim and anonymise may do)."""
+    rest = iter(whole)
+    return all(w in rest for w in part)
+
+
+def check_item(item: dict, sources: dict[str, dict]) -> list[str]:
+    """One item against its source and the edit rules: nothing added, no number invented."""
+    iid, sid, edits = item["id"], item.get("source_id"), item.get("edits", [])
+    if sid not in sources:
+        return [f"{iid}: source {sid!r} is not in the register"]
+    source = sources[sid]
+    problems = [f"{iid}: edit {e!r} is not allowed" for e in edits if e not in EDITS]
+    translated = bool(source.get("translated_from"))
+    if translated != ("translate" in edits):
+        problems.append(f"{iid}: a translated source needs the 'translate' edit, and only it")
+    if item["lang"] != source["lang"]:
+        problems.append(f"{iid}: language {item['lang']} but its source is {source['lang']}")
+    text, original = squash(item["text"]), squash(source["text"])
+    if not set(edits) - {"translate"} and text != original:
+        problems.append(f"{iid}: differs from its source but declares no trim or anonymise edit")
+    if edits == ["trim"] and text not in original:
+        problems.append(f"{iid}: a trim keeps a part of the source, word for word")
+    if not translated and not is_subsequence(words(item["text"]), words(source["text"])):
+        problems.append(f"{iid}: trim and anonymise only remove words; this item adds or changes some")
+    root = root_of(source, sources)["text"].lower()
+    added = [w for w in SLICE_WORDS if w in item["text"].lower() and w not in root]
+    if added:
+        problems.append(f"{iid}: slice words not in the source: {added}")
+    extra = numbers_in(item["text"], articles=False) - numbers_in(root_of(source, sources)["text"])
+    if extra:
+        problems.append(f"{iid}: numbers not in the source: {sorted(extra)}")
+    return problems
+
+
+def check_set(items: list[dict], sources: dict[str, dict]) -> list[str]:
+    """The blind set as a whole: every item checked, ids unique, the quotas and the out-of-scope cap kept."""
+    problems = check_sources(sources)
+    for item in items:
+        problems += check_item(item, sources)
+    ids = [i["id"] for i in items]
+    problems += [f"{i}: id used twice" for i in sorted({i for i in ids if ids.count(i) > 1})]
+    out = sum(i.get("scope_at_selection") == "out" for i in items)
+    if items and out / len(items) > MAX_OUT_OF_SCOPE:
+        problems.append(f"{out} of {len(items)} items were out of scope at selection (cap {MAX_OUT_OF_SCOPE:.0%})")
+    en = [root_of(sources[i["source_id"]], sources)["source_type"] for i in items
+          if i["lang"] == "en" and i.get("source_id") in sources]
+    for group, (least, most) in EN_QUOTAS.items():
+        n = sum(t in group.split("+") for t in en)
+        if n < least or (most is not None and n > most):
+            problems.append(f"EN items from {group}: {n}, quota {least}-{most if most is not None else 'any'}")
+    return problems
+
+
+# ---------------------------------------------------------------- the paraphrases
+
+
+def check_paraphrases(rows: list[dict], sources: dict[str, dict], frames: dict[str, str] | None = None) -> list[str]:
+    """Every loop intent re-worded once, in its language, with its numbers and no others, adding no priority, on
+    frames from the register (the ones `assign_frames` draws, when given)."""
+    want = {r["key"]: r for r in loop_intents()}
+    seen = [f"{r['instance']}#{r['index']}" for r in rows]
+    problems = [f"{k}: missing" for k in want if k not in seen]
+    problems += [f"{k}: on more than one line" for k in sorted({k for k in seen if seen.count(k) > 1})]
+    problems += [f"{k}: not a loop intent of the sample" for k in seen if k not in want]
+    for key, r in zip(seen, rows):
+        if key not in want:
+            continue
+        if r["lang"] != want[key]["lang"]:
+            problems.append(f"{key}: language changed to {r['lang']}")
+        expected = want[key]["expected"]
+        problems += [f"{key}: no {m} in {r['text']!r}" for m in missing_numbers(r["text"], expected)]
+        extra = set(numbers_in(r["text"], articles=False)) - stated_numbers(expected)
+        if extra:
+            problems.append(f"{key}: numbers the intent doesn't state: {sorted(extra)}")
+        if frames is not None and r.get("frame_source") != frames[key]:
+            problems.append(f"{key}: frame {r.get('frame_source')!r}, but the draw gives {frames[key]!r}")
+        if expected.get("priority") is None and PRIORITY_WORDS.search(r["text"]):
+            problems.append(f"{key}: a priority word, but the intent sets no priority: {r['text']!r}")
+        for sid in [r.get("frame_source")] + list(r.get("fill_sources", [])):
+            if sid not in sources:
+                problems.append(f"{key}: source {sid!r} is not in the register")
+    return problems
+
+
+def stated_numbers(expected: dict) -> set[float]:
+    """The values an intent states, in the units a paraphrase may use (a duration in minutes or seconds)."""
+    values = {float(v) for v in expected["min_thr_mbps"].values() if v is not None}
+    if expected["max_latency_ms"] is not None:
+        values.add(float(expected["max_latency_ms"]))
+    return values | {expected["duration_s"] / 60, float(expected["duration_s"])}
+
+
+def assign_frames(sources: dict[str, dict], log: list[dict], intents: list[dict] | None = None) -> dict[str, str]:
+    """Each loop intent's frame: an in-scope register sentence in its language (a translation takes its source's
+    scope), drawn with FRAME_SEED from a shuffled deck, reshuffled when used up, never twice in a row."""
+    scope = {r["id"]: r["scope"] for r in log}
+    frames = {lang: sorted(sid for sid, s in sources.items() if s["lang"] == lang
+                           and scope.get(s.get("translated_from", sid)) == "in") for lang in ("en", "fr")}
+    rng, deck, last, out = random.Random(FRAME_SEED), {"en": [], "fr": []}, {"en": None, "fr": None}, {}
+    for r in intents if intents is not None else loop_intents():
+        lang = r["lang"]
+        if not deck[lang]:
+            deck[lang] = rng.sample(frames[lang], len(frames[lang]))
+            if deck[lang][0] == last[lang]:
+                deck[lang].append(deck[lang].pop(0))
+        last[lang] = out[r["key"]] = deck[lang].pop(0)
+    return out
+
+
 def paraphrase_rows(path: Path = PARAPHRASES) -> list[dict]:
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return read_jsonl(path)
 
 
 def load_paraphrases(path: Path = PARAPHRASES) -> dict[tuple[str, int], str]:
@@ -206,40 +311,12 @@ def load_paraphrases(path: Path = PARAPHRASES) -> dict[tuple[str, int], str]:
 
 
 def paraphrased(inst: Instance, texts: dict[tuple[str, int], str]) -> Instance:
-    """The same instance with the writers' wording: times, expected facts, traffic and seed unchanged."""
+    """The same instance with the paraphrased wording: times, expected facts, traffic and seed unchanged."""
     intents = tuple(replace(it, text=texts[(inst.name, k)]) for k, it in enumerate(inst.intents))
     return replace(inst, intents=intents)
 
 
 # ---------------------------------------------------------------- part A: the blind set
-
-
-def read_form(path: Path) -> list[dict]:
-    """One returned form (m17_raw/<writer>.txt) as unlabelled rows. Empty lines of the form are skipped."""
-    rows = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        number, lang, style, text = (part.strip() for part in line.split("|", 3))
-        if not text:
-            continue
-        lang, style = lang.lower(), STYLE_FR.get(style.lower(), style.lower())
-        if lang not in ("fr", "en"):
-            raise SystemExit(f"{path} line {number}: language {lang!r}, expected fr or en")
-        if style not in STYLES:
-            raise SystemExit(f"{path} line {number}: style {style!r}, expected one of {', '.join(STYLES)}")
-        rows.append({"id": f"{path.stem}-{int(number):02d}", "split": "general", "writer": path.stem, "style": style,
-                     "lang": lang, "text": text, "ambiguous": None, "expected": None, "notes": ""})
-    return rows
-
-
-def transcribe(folder: Path = RAW_FORMS, out: Path = GENERAL) -> int:
-    """Every returned form into the set, unlabelled. Refuses once a label exists: labels are never overwritten."""
-    if out.exists() and any(r["expected"] is not None for r in load_general(out, labelled=False)):
-        raise SystemExit(f"{out} already holds labels; edit it by hand")
-    rows = [r for path in sorted(folder.glob("*.txt")) for r in read_form(path)]
-    out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
-    return len(rows)
 
 
 def load_general(path: Path = GENERAL, labelled: bool = True) -> list[dict]:
@@ -269,7 +346,26 @@ def guard(register: Path | None = None, spent_name: str | None = SPENT_NAME) -> 
     guard_final(revision)
     if PREREG_MARK not in committed_decisions():
         raise SystemExit(f"commit the {PREREG_MARK!r} line in docs/DECISIONS.md first: the rules come before the runs")
+    frozen = prereg_commit()
+    if code_changed_since(frozen):
+        raise SystemExit(f"the code changed since the pre-registration ({frozen}): the frozen rules no longer apply")
     return revision
+
+
+def prereg_commit() -> str:
+    """The commit that added the pre-registration line (the freeze)."""
+    found = subprocess.run(["git", "log", "-S", PREREG_MARK, "--format=%h", "--reverse", "--", "docs/DECISIONS.md"],
+                           capture_output=True, text=True, check=True).stdout.split()
+    if not found:
+        raise SystemExit(f"no commit adds {PREREG_MARK!r}")
+    return found[0]
+
+
+def check_model() -> None:
+    """The served model must be the pre-registered one, byte for byte (its digest), before any scored call."""
+    digest = model_digest()
+    if digest != MODEL_DIGEST:
+        raise SystemExit(f"{MODEL} has digest {digest}, not the pre-registered {MODEL_DIGEST}")
 
 
 def code_changed_since(revision: str) -> bool:
@@ -296,6 +392,7 @@ def extraction_final(repeats: int = REPEATS) -> None:
     """Part A, once: the rule parser as a reference, then the served model `repeats` times. A run cut short resumes
     with the missing repeats only, on the same commit; the set is marked spent when every repeat is on disk."""
     revision = guard()
+    check_model()
     rows = load_general()
     out = extraction_dir()
     out.mkdir(parents=True, exist_ok=True)
@@ -352,10 +449,13 @@ def side_file(inst: Instance, wording: str) -> Path:
 
 
 def loop(limit: int | None = None) -> None:
-    """Every sampled instance, template wording then the writers', with the served policy. Resumable."""
+    """Every sampled instance, template wording then the paraphrased one, with the served policy. Resumable."""
     revision = guard(spent_name=None)  # dev instances: never scored as final, but the rules still come first
     texts = load_paraphrases()
+    check_model()
     policy, label = served_policy()
+    if label != POLICY_LABEL:
+        raise SystemExit(f"the served policy is {label}, not the pre-registered {POLICY_LABEL}")
     record = RESULTS / "policy.json"
     RESULTS.mkdir(parents=True, exist_ok=True)
     if record.exists():
@@ -385,33 +485,37 @@ def loop(limit: int | None = None) -> None:
 # ---------------------------------------------------------------- the tables
 
 
-def item_rows(rows: list[dict] | None = None) -> list[dict]:
-    """One row per intent of the blind set: its repeats' kinds, the majority, and the rule parser's verdict."""
+def item_rows(rows: list[dict] | None = None, sources: dict[str, dict] | None = None) -> list[dict]:
+    """One row per intent of the blind set: where its wording comes from, its repeats' kinds, the majority, and the
+    rule parser's verdict."""
     out = extraction_dir()
     repeats = [json.loads(p.read_text()) for p in sorted(out.glob(f"{MODEL.replace(':', '_')}_r*.json"))]
     if not repeats:
         return []
     rules = {i["id"]: i for i in json.loads((out / "rules.json").read_text())["items"]}
     labels = {r["id"]: r for r in (rows if rows is not None else load_general())}
+    sources = sources if sources is not None else load_sources()
     table = []
     for k, item in enumerate(repeats[0]["items"]):
         kinds = [error_kind(rep["items"][k]) for rep in repeats]
         row = labels[item["id"]]
-        table.append({"id": item["id"], "writer": row["writer"], "style": row["style"], "lang": row["lang"],
-                      "label_understood": row["expected"]["understood"], "correct_of": f"{kinds.count('correct')}/{len(kinds)}",
+        source = sources[row["source_id"]]
+        table.append({"id": item["id"], "source_id": row["source_id"],
+                      "source_type": root_of(source, sources)["source_type"],
+                      "origin": root_of(source, sources)["origin"],
+                      "translated": "yes" if source.get("translated_from") else "no", "lang": row["lang"],
+                      "label_understood": row["expected"]["understood"], "contested": bool(row.get("contested")),
+                      "correct_of": f"{kinds.count('correct')}/{len(kinds)}",
                       "kind": majority(kinds), "kinds": " ".join(kinds), "rules_correct": rules[item["id"]]["correct"],
                       "got_first": json.dumps(item["got"], ensure_ascii=False), "text": item["text"]})
     return table
 
 
-def parse_reading(low: float, high: float) -> str:
-    """Part A's pre-registered reading, against M08b's held-out interval."""
-    ref_low, ref_high = wilson(*M08B_HELDOUT)
-    if high < ref_low:
-        return "generalisation gap"
-    if low > ref_high:
-        return "above M08b"
-    return "comparable to M08b"
+def silent_reading(silent_wrongs: int) -> str:
+    """Part A's pre-registered reading: did any outside request reach the verifier as a wrong objective?
+    Not accuracy against M08b: nearly every text is labelled not understood (requests the objective can't hold),
+    so a parser that always asks back would score almost every item right; accuracy is reported, descriptive only."""
+    return "no silent wrong" if silent_wrongs == 0 else "silent wrongs found"
 
 
 def loop_reading(low: float, high: float) -> str:
@@ -430,21 +534,27 @@ def share_row(part: str, group: str, k: int, n: int, what: str, reading: str = "
 
 
 def parse_summary(items: list[dict]) -> list[dict]:
+    """Part A's rows: the registered reading (silent wrongs on uncontested labels) and descriptive shares."""
     out = []
     right = sum(i["kind"] == "correct" for i in items)
-    low, high = wilson(right, len(items))
-    out.append(share_row("parse", "all", right, len(items), f"intents right (majority of {REPEATS})",
-                         parse_reading(low, high)))
-    ref = wilson(*M08B_HELDOUT)
-    out.append(share_row("parse", "M08b held-out (reference)", *M08B_HELDOUT, f"interval {ref[0]:.2f}-{ref[1]:.2f}"))
-    for key in ("writer", "lang", "style"):
+    out.append(share_row("parse", "all", right, len(items), f"intents right (majority of {REPEATS}), descriptive"))
+    out.append(share_row("set", "labelled understood", sum(bool(i["label_understood"]) for i in items), len(items),
+                         "outside requests the objective can hold (the labels), descriptive"))
+    for key in ("source_type", "origin", "lang", "translated"):
         for value in sorted({i[key] for i in items}):
             mine = [i for i in items if i[key] == value]
             out.append(share_row("parse", f"{key}={value}", sum(i["kind"] == "correct" for i in mine), len(mine),
                                  "intents right, descriptive"))
+    firm = [i for i in items if not i["contested"]]
     for kind in KINDS[:-1]:
-        out.append(share_row("parse errors", kind, sum(i["kind"] == kind for i in items), len(items),
-                             "intents whose majority reply was of this kind"))
+        mine = firm if kind == "silent_wrong" else items
+        count = sum(i["kind"] == kind for i in mine)
+        what = "intents whose majority reply was of this kind" + (", labels not contested" if mine is firm else "")
+        out.append(share_row("parse errors", kind, count, len(mine), what,
+                             silent_reading(count) if kind == "silent_wrong" else ""))
+    contested = [i for i in items if i["contested"]]
+    out.append(share_row("parse errors", "silent_wrong, contested labels", sum(i["kind"] == "silent_wrong"
+                         for i in contested), len(contested), "the rules allow a second label: reported, not read"))
     out.append(share_row("parse", "rule parser (reference)", sum(bool(i["rules_correct"]) for i in items), len(items),
                          "intents right, the regex twin"))
     return out
@@ -454,7 +564,7 @@ def run_rows() -> list[dict]:
     """One row per run and intent, both wordings, measured as every simulator run is (eval.metrics)."""
     para = paraphrase_rows() if PARAPHRASES.exists() else []
     texts = {(r["instance"], r["index"]): r["text"] for r in para}
-    writers = {(r["instance"], r["index"]): r["writer"] for r in para}
+    frames = {(r["instance"], r["index"]): r["frame_source"] for r in para}
     rows = []
     for inst in sample():
         for wording in WORDINGS:
@@ -466,7 +576,7 @@ def run_rows() -> list[dict]:
             measured, events = measure_run(work, played.scenario()), load_run(work)[1]
             for k, (intent, row) in enumerate(zip(played.intents, measured["intents"], strict=True)):
                 rows.append({"instance": inst.name, "family": inst.family, "wording": wording, "intent": k,
-                             "writer": writers.get((inst.name, k), "") if wording == "paraphrase" else "",
+                             "frame_source": frames.get((inst.name, k), "") if wording == "paraphrase" else "",
                              "intent_met": row["intent_met"], "reaction_s": row.get("reaction_s", ""),
                              "decision_s": decision_s(events, intent.text), "objective": applied_objective(events, intent.text),
                              "outcome": outcome_of(events, intent.text), "calls": side["usage"]["calls"],
@@ -533,10 +643,8 @@ def table() -> list[dict]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--sheet", action="store_true", help="write one paraphrase sheet per writer")
-    parser.add_argument("--writers", nargs="+", default=["souhail", "ghita"])
-    parser.add_argument("--check-paraphrases", action="store_true", help="check the filled sheets, write the jsonl")
-    parser.add_argument("--transcribe", action="store_true", help="the returned forms into m17_general.jsonl")
+    parser.add_argument("--check-set", action="store_true", help="the blind set against its sources and edit rules")
+    parser.add_argument("--check-paraphrases", action="store_true", help="the paraphrases against the loop intents")
     parser.add_argument("--calibrate", action="store_true", help="the served model on the old tune split, once")
     parser.add_argument("--extraction", action="store_true", help="part A, the blind set (needs --final)")
     parser.add_argument("--final", action="store_true", help="required for part A: it is scored once")
@@ -544,8 +652,17 @@ def main() -> None:
     parser.add_argument("--limit", type=int, help="--loop: instances per family (default all 5)")
     parser.add_argument("--table", action="store_true")
     args = parser.parse_args()
-    if args.transcribe:
-        print(f"wrote {transcribe()} intents to {GENERAL} (unlabelled)")
+    checks = []
+    if args.check_set:
+        items = load_general(labelled=False)
+        checks.append((f"{len(items)} items", check_set(items, load_sources())))
+    if args.check_paraphrases:
+        checks.append((f"{len(loop_intents())} paraphrases", check_paraphrases(
+            paraphrase_rows(), load_sources(), assign_frames(load_sources(), read_jsonl(HARVEST_LOG)))))
+    for what, problems in checks:
+        print("\n".join(problems) if problems else f"{what}: clean")
+    if any(problems for _, problems in checks):
+        raise SystemExit(1)
     if args.calibrate:
         result = calibrate()
         print(f"{MODEL} on tune: {result['correct']}/{result['n']} (M08b and M09i: 20/20)")
@@ -558,14 +675,6 @@ def main() -> None:
     if args.table:
         for row in table():
             print(row)
-    if args.sheet:
-        for path in write_sheets(args.writers):
-            print(f"wrote {path} ({len(read_sheet(path))} lines)")
-    if args.check_paraphrases:
-        problems = check_paraphrases()
-        print("\n".join(problems) if problems else f"all {len(loop_intents())} paraphrases present; wrote {PARAPHRASES}")
-        if problems:
-            raise SystemExit(1)
 
 
 if __name__ == "__main__":

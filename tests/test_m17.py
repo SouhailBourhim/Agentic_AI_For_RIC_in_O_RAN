@@ -1,30 +1,36 @@
-"""M17: the paraphrase sheets, their check and the paraphrased instances (eval/m17.py). No LLM, no network."""
+"""M17: the sources, the edit rules, the harvest, the paraphrases, the scoring and the tables (eval/m17.py,
+eval/m17_harvest.py, eval/plot_m17.py). No LLM, no network."""
 
-import collections
 import json
 
+import numpy as np
 import pytest
 
+from agent.llm import FakeLLM
 from eval import m17 as M
+from eval import m17_harvest as H
 from eval.m09i import sample
 
 
-def test_the_sheets_cover_every_loop_intent_once_and_hide_the_template(tmp_path) -> None:
+def source(sid: str, text: str, lang: str = "en", kind: str = "forum", licence: str = "CC BY-SA 4.0", **extra) -> dict:
+    row = {"id": sid, "lang": lang, "text": text, "url": f"https://example.org/{sid}", "licence": licence,
+           "attribution": "someone (https://example.org/u/1)", "source_type": kind, "origin": "human",
+           "retrieved": "2026-12-05", "query": "q"}
+    return row | extra
+
+
+def item(iid: str, sid: str, text: str, lang: str = "en", edits=(), scope: str = "in") -> dict:
+    return {"id": iid, "split": "general", "lang": lang, "text": text, "source_id": sid, "edits": list(edits),
+            "scope_at_selection": scope, "ambiguous": None, "expected": None, "notes": ""}
+
+
+# ---------------------------------------------------------------- the loop intents and their numbers
+
+
+def test_the_sample_has_37_loop_intents_with_their_template_language() -> None:
     rows = M.loop_intents()
     assert len(rows) == 37 and len({r["key"] for r in rows}) == 37  # 25 instances of M09i, 37 intents
-    paths = M.write_sheets(["a", "b"], tmp_path)
-    lines = [line for p in paths for line in M.read_sheet(p)]
-    assert sorted(line["key"] for line in lines) == sorted(r["key"] for r in rows)
-    text = "".join(p.read_text(encoding="utf-8") for p in paths)
-    assert "Garantis" not in text and "Guarantee" not in text  # the writers see numbers, not the template
-    with pytest.raises(SystemExit):
-        M.write_sheets(["a"], tmp_path)  # a filled sheet is never overwritten
-
-
-def test_one_writer_per_instance_and_balanced() -> None:
-    rows = M.loop_intents()
-    owner = M.assign(rows, ["a", "b"])
-    assert collections.Counter(owner.values()) in ({"a": 13, "b": 12}, {"a": 12, "b": 13})
+    assert {r["lang"] for r in rows} == {"en", "fr"}
 
 
 def test_numbers_line_states_the_facts_in_the_templates_language() -> None:
@@ -45,33 +51,190 @@ def test_the_number_check_reads_digits_words_and_seconds(text: str, missing: lis
     assert M.missing_numbers(text, expected) == missing
 
 
-def fill(path, texts: dict[str, str]) -> None:
-    """Write texts into a sheet as a writer would, after the last bar."""
-    lines = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        key = line.split("|", 1)[0].strip()
-        lines.append(line + texts[key] if key in texts else line)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+# ---------------------------------------------------------------- the sources and the edit rules
 
 
-def test_check_writes_the_jsonl_only_when_every_paraphrase_is_clean(tmp_path) -> None:
-    sheets, out = tmp_path / "sheets", tmp_path / "p.jsonl"
-    paths = M.write_sheets(["a", "b"], sheets)
-    rows = {r["key"]: r for r in M.loop_intents()}
-    good = {k: f"{M.numbers_line(r['expected'], r['lang'])} please" for k, r in rows.items()}
-    first = next(iter(good))
-    fill(paths[0], {k: v for k, v in good.items() if k != first})
-    fill(paths[1], {k: v for k, v in good.items() if k != first})
-    problems = M.check_paraphrases(sheets, out)
-    assert problems == [f"{first} ({M.assign(list(rows.values()), ['a', 'b'])[rows[first]['instance']]}): empty"]
-    assert not out.exists()
-    for p in paths:
-        p.unlink()
-    paths = M.write_sheets(["a", "b"], sheets)
-    for p in paths:
-        fill(p, good)
-    assert M.check_paraphrases(sheets, out) == []
-    assert len(M.load_paraphrases(out)) == 37
+def test_a_share_alike_source_must_name_its_author() -> None:
+    ok = {"s1": source("s1", "I need 10 Mbps for the cameras.")}
+    assert M.check_sources(ok) == []
+    unnamed = {"s1": source("s1", "I need 10 Mbps for the cameras.", attribution="")}
+    assert any("attribution" in p for p in M.check_sources(unnamed))
+    paper = {"p1": source("p1", "x", kind="paper", licence="CC BY 4.0", attribution="")}  # CC BY: credited by URL
+    assert M.check_sources(paper) == []
+
+
+def test_an_item_keeps_its_sources_words_and_numbers() -> None:
+    sources = {"s1": source("s1", "Hi all. We need to guarantee 10 Mbps for our IP cameras at 192.168.1.20.")}
+    assert M.check_item(item("g1", "s1", "Hi all. We need to guarantee 10 Mbps for our IP cameras at 192.168.1.20."),
+                        sources) == []
+    assert M.check_item(item("g2", "s1", "We need to guarantee 10 Mbps for our IP cameras at 192.168.1.20.",
+                             edits=["trim"]), sources) == []
+    assert M.check_item(item("g3", "s1", "We need to guarantee 10 Mbps for our IP cameras.",
+                             edits=["trim", "anonymise"]), sources) == []
+    # a changed text with no declared edit, a trim that isn't word for word, an invented number, an unknown edit
+    assert M.check_item(item("g4", "s1", "We need 10 Mbps for the cameras."), sources)
+    assert M.check_item(item("g5", "s1", "We need 10 Mbps for the cameras.", edits=["trim"]), sources)
+    assert any("numbers not in the source" in p for p in
+               M.check_item(item("g6", "s1", "We need to guarantee 20 Mbps for our IP cameras.",
+                                 edits=["anonymise"]), sources))
+    assert any("not allowed" in p for p in M.check_item(item("g7", "s1", "x", edits=["reword"]), sources))
+    assert any("not in the register" in p for p in M.check_item(item("g8", "nope", "x"), sources))
+
+
+def test_trim_and_anonymise_only_remove_words_and_no_slice_word_is_added() -> None:
+    sources = {"s1": source("s1", "What can I guarantee for the voice VLAN on this 1841 only?"),
+               "p1": source("p1", "Keep latency low for the robots.", kind="paper", licence="CC BY 4.0"),
+               "p1-fr": {"id": "p1-fr", "lang": "fr", "text": "Garde une latence basse pour l'URLLC.",
+                         "translated_from": "p1", "translated_by": "n"}}
+    assert M.check_item(item("g1", "s1", "What can I guarantee for the voice VLAN only?", edits=["anonymise"]),
+                        sources) == []
+    assert any("only remove words" in p for p in
+               M.check_item(item("g2", "s1", "What can I guarantee for the URLLC VLAN only?", edits=["anonymise"]),
+                            sources))
+    assert any("slice words" in p for p in  # the translator named a slice the source doesn't
+               M.check_item(item("g3", "p1-fr", "Garde une latence basse pour l'URLLC.", "fr", ["translate"]), sources))
+
+
+def test_an_english_thousands_separator_is_one_number() -> None:
+    assert M.numbers_in("up to 10,000 users at 100 Mbps") == {10000.0: 1, 100.0: 1}
+    assert M.numbers_in("1,5 ms") == {1.5: 1}  # a French decimal comma stays a decimal
+
+
+def test_a_translated_item_needs_the_translate_edit_and_no_new_number() -> None:
+    sources = {"s1": source("s1", "Keep latency under 5 ms for the robots.", kind="paper", licence="CC BY 4.0"),
+               "s1-fr": {"id": "s1-fr", "lang": "fr", "text": "Garde la latence sous 5 ms pour les robots.",
+                         "translated_from": "s1", "translated_by": "nemotron"}}
+    assert M.check_item(item("g1", "s1-fr", "Garde la latence sous 5 ms pour les robots.", "fr", ["translate"]),
+                        sources) == []
+    assert M.check_item(item("g2", "s1-fr", "Garde la latence sous 5 ms pour les robots.", "fr"), sources)
+    sources["s1-fr"]["text"] = "Garde une latence sous 5 ms pour les robots."  # "une" is the article, not a 1
+    assert M.check_item(item("g4", "s1-fr", sources["s1-fr"]["text"], "fr", ["translate"]), sources) == []
+    sources["s1-fr"]["text"] = "Garde la latence sous 3 ms pour les robots."  # the translator changed a number
+    assert any("numbers not in the source" in p for p in
+               M.check_item(item("g3", "s1-fr", sources["s1-fr"]["text"], "fr", ["translate"]), sources))
+
+
+def test_the_set_keeps_its_quotas_and_the_out_of_scope_cap() -> None:
+    sources = {f"f{k}": source(f"f{k}", f"I need {k} Mbps for video.") for k in range(13)}
+    sources |= {f"p{k}": source(f"p{k}", f"Ensure {k} ms latency.", kind="paper", licence="CC BY 4.0") for k in range(8)}
+    items = [item(f"g{k}", f"p{k}", sources[f"p{k}"]["text"]) for k in range(8)]
+    items += [item(f"h{k}", f"f{k}", sources[f"f{k}"]["text"]) for k in range(4)]
+    assert M.check_set(items, sources) == []
+    too_many_forum = items + [item(f"h{k}", f"f{k}", sources[f"f{k}"]["text"]) for k in range(4, 13)]
+    assert any("forum: 13" in p for p in M.check_set(too_many_forum, sources))
+    out = [dict(i, scope_at_selection="out") for i in items[:5]] + items[5:]
+    assert any("out of scope" in p for p in M.check_set(out, sources))
+    assert any("id used twice" in p for p in M.check_set(items + items[:1], sources))
+
+
+# ---------------------------------------------------------------- the harvest
+
+
+QUESTION = ("<p>Hello.</p><p>We run a small office.</p><pre><code>policy-map X\n bandwidth 512</code></pre>"
+            "<p>We want low latency for VoIP.</p><p>I need to guarantee 10 Mbps for our IP cameras during the day.</p>")
+
+
+def test_the_sentence_rule_skips_code_and_prefers_a_sentence_with_a_number() -> None:
+    assert H.candidate(QUESTION) == "I need to guarantee 10 Mbps for our IP cameras during the day."
+    assert H.candidate("<p>We want low latency for VoIP calls.</p>") == "We want low latency for VoIP calls."
+    assert H.candidate("<p>What is the difference between policing and shaping?</p>") is None
+
+
+def reply(*bodies: str, first_id: int = 1) -> dict:
+    return {"items": [{"question_id": first_id + k, "body": b, "link": f"https://x/{first_id + k}", "title": "t",
+                       "content_license": "CC BY-SA 4.0", "owner": {"display_name": "u", "link": "https://x/u"}}
+                      for k, b in enumerate(bodies)]}
+
+
+def test_candidates_go_across_queries_in_turn_without_repeats() -> None:
+    ask = "<p>We need 5 Mbps for video.</p>"
+    replies = [("s", "q1", reply(ask, ask, ask, ask, first_id=1)),   # questions 1-4
+               ("s", "q2", reply(ask, ask, first_id=2)),             # questions 2-3: both also in q1's results
+               ("s", "q3", reply("<p>No request here.</p>", ask, first_id=10))]
+    rows = H.candidates(replies)
+    # rank 1: q1 takes 1, q2 takes 2, q3's first has no request; rank 2: q1's 2 is already taken, q2 takes 3,
+    # q3 takes 11; rank 3: q1's 3 is already taken; rank 4: q1 takes 4
+    assert [(r["query"], r["question_id"]) for r in rows] == [("q1", 1), ("q2", 2), ("q2", 3), ("q3", 11), ("q1", 4)]
+    assert all(r["licence"] == "CC BY-SA 4.0" and r["attribution"] == "u (https://x/u)" for r in rows)
+
+
+def test_one_query_gives_at_most_per_query_candidates() -> None:
+    ask = "<p>We need 5 Mbps for video.</p>"
+    rows = H.candidates([("s", "q1", reply(*[ask] * 6))])
+    assert len(rows) == H.PER_QUERY
+
+
+def test_a_translation_row_names_its_source_model_and_prompt() -> None:
+    llm = FakeLLM(["  Garantis 10 Mb/s aux caméras.  "], model="nemotron-test")
+    [row] = H.translate([{"id": "s1", "lang": "en", "text": "Guarantee 10 Mbps to the cameras."}], llm)
+    assert row == row | {"id": "s1-fr", "lang": "fr", "text": "Garantis 10 Mb/s aux caméras.", "translated_from": "s1",
+                         "translated_by": "nemotron-test", "prompt_id": H.prompt_id()}
+    assert llm.requests[0]["messages"][0]["content"] == H.TRANSLATE_PROMPT
+
+
+# ---------------------------------------------------------------- the paraphrases
+
+
+def para_rows(text_for) -> list[dict]:
+    return [{"instance": r["instance"], "index": r["index"], "lang": r["lang"], "text": text_for(r),
+             "frame_source": "s1", "fill_sources": []} for r in M.loop_intents()]
+
+
+def test_the_paraphrase_check_wants_every_intent_its_numbers_and_known_sources() -> None:
+    sources = {"s1": source("s1", "x")}
+    good = para_rows(lambda r: M.numbers_line(r["expected"], r["lang"]))
+    assert M.check_paraphrases(good, sources) == []
+    assert any("missing" in p for p in M.check_paraphrases(good[1:], sources))
+    bad = [dict(good[0], text="nothing here")] + good[1:]
+    assert any("no " in p for p in M.check_paraphrases(bad, sources))
+    unknown = [dict(good[0], frame_source="s9")] + good[1:]
+    assert any("not in the register" in p for p in M.check_paraphrases(unknown, sources))
+    swapped = [dict(good[0], lang="fr" if good[0]["lang"] == "en" else "en")] + good[1:]
+    assert any("language changed" in p for p in M.check_paraphrases(swapped, sources))
+
+
+def test_a_paraphrase_adds_no_number_and_no_priority() -> None:
+    sources = {"s1": source("s1", "x")}
+    good = para_rows(lambda r: M.numbers_line(r["expected"], r["lang"]))
+    k = next(n for n, r in enumerate(M.loop_intents()) if r["expected"]["priority"] is None)
+    extra = good[:k] + [dict(good[k], text=good[k]["text"] + " for 999 users")] + good[k + 1:]
+    assert any("doesn't state" in p for p in M.check_paraphrases(extra, sources))
+    prio = good[:k] + [dict(good[k], text="Prioritize: " + good[k]["text"])] + good[k + 1:]
+    assert any("priority word" in p for p in M.check_paraphrases(prio, sources))
+
+
+def test_the_frames_are_drawn_by_the_seed_in_the_intents_language_never_twice_in_a_row() -> None:
+    sources = {f"e{k}": source(f"e{k}", "x") for k in range(3)} | {f"f{k}": source(f"f{k}", "x", lang="fr")
+                                                                     for k in range(2)}
+    sources["e9"] = source("e9", "out of scope")
+    log = [{"id": sid, "scope": "out" if sid == "e9" else "in"} for sid in sources]
+    frames = M.assign_frames(sources, log)
+    rows = M.loop_intents()
+    assert frames == M.assign_frames(sources, log)  # the same draw every time
+    assert all(sources[frames[r["key"]]]["lang"] == r["lang"] and frames[r["key"]] != "e9" for r in rows)
+    for lang in ("en", "fr"):
+        mine = [frames[r["key"]] for r in rows if r["lang"] == lang]
+        assert all(a != b for a, b in zip(mine, mine[1:]))
+    wrong = [dict(r, frame_source="e0") for r in para_rows(lambda r: M.numbers_line(r["expected"], r["lang"]))]
+    assert any("the draw gives" in p for p in M.check_paraphrases(wrong, sources | {"s1": source("s1", "x")}, frames))
+
+
+def test_the_committed_m17_data_pass_their_checks_and_are_labelled() -> None:
+    """The frozen files: CI catches any drift after the freeze."""
+    sources = M.load_sources()
+    general = M.load_general()  # refuses an unlabelled item
+    assert M.check_set(general, sources) == []
+    frames = M.assign_frames(sources, M.read_jsonl(M.HARVEST_LOG))
+    assert M.check_paraphrases(M.paraphrase_rows(), sources, frames) == []
+
+
+def test_the_dataset_draw_reproduces_the_register() -> None:
+    picks = H.draw_datasets({"contract": 100, "orion": 100, "lumi": 55})
+    assert picks == {"contract": [66, 53, 38], "orion": [46, 37, 22, 98, 90, 69], "lumi": [42, 17, 7, 1, 15]}
+    register = {r["id"] for r in M.read_jsonl(M.SOURCES)}
+    assert {f"d-{name}-{i}" for name, ids in picks.items() for i in ids} <= register
+    lumi = "nlu:\n- intent: build\n  examples: |\n    - Prioritize [video](qos_video) for [labs](location)\n    - hello\n"
+    assert H.dataset_rows("lumi", lumi) == ["Prioritize video for labs"]
 
 
 def test_a_paraphrased_instance_changes_only_the_wording() -> None:
@@ -84,51 +247,18 @@ def test_a_paraphrased_instance_changes_only_the_wording() -> None:
     assert (new.name, new.seed, new.steps, new.split) == (inst.name, inst.seed, inst.steps, inst.split)
 
 
-# ---------------------------------------------------------------- part A
+# ---------------------------------------------------------------- part A: scoring
 
 
-FORM = """# a comment
-01 | FR | free | donne 20 Mb/s à la vidéo
-02 |  | free |
-11 | en | plusieurs | urllc 10 and embb 30 for 2 min
-12 | en | hors-sujet | turn the cell off
-"""
-
-
-def test_a_returned_form_becomes_unlabelled_rows_with_english_styles(tmp_path) -> None:
-    (tmp_path / "ghita.txt").write_text(FORM, encoding="utf-8")
-    rows = M.read_form(tmp_path / "ghita.txt")
-    assert [r["id"] for r in rows] == ["ghita-01", "ghita-11", "ghita-12"]  # the empty line 02 is skipped
-    assert [(r["lang"], r["style"]) for r in rows] == [("fr", "free"), ("en", "several"), ("en", "out-of-scope")]
-    assert all(r["split"] == "general" and r["expected"] is None and r["writer"] == "ghita" for r in rows)
-    (tmp_path / "bad.txt").write_text("01 | de | free | hallo\n", encoding="utf-8")
-    with pytest.raises(SystemExit):
-        M.read_form(tmp_path / "bad.txt")
-
-
-def test_transcribe_never_overwrites_a_label(tmp_path) -> None:
-    forms, out = tmp_path / "raw", tmp_path / "general.jsonl"
-    forms.mkdir()
-    (forms / "ghita.txt").write_text(FORM, encoding="utf-8")
-    assert M.transcribe(forms, out) == 3
-    with pytest.raises(SystemExit):
-        M.load_general(out)  # no label yet: nothing can be scored
-    rows = M.load_general(out, labelled=False)
-    rows[0]["expected"] = {"understood": False}
-    out.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
-    with pytest.raises(SystemExit):
-        M.transcribe(forms, out)
-
-
-def reply(correct: bool, valid: bool = True, understood: bool = True) -> dict:
+def answer(correct: bool, valid: bool = True, understood: bool = True) -> dict:
     return {"correct": correct, "json_valid": valid, "got": {"understood": understood} if valid else None}
 
 
 def test_each_wrong_reply_has_one_kind_from_its_safety() -> None:
-    assert M.error_kind(reply(True)) == "correct"
-    assert M.error_kind(reply(False, valid=False)) == "unparsable"
-    assert M.error_kind(reply(False, understood=True)) == "silent_wrong"  # a wrong objective goes to the verifier
-    assert M.error_kind(reply(False, understood=False)) == "safe_miss"  # a question back
+    assert M.error_kind(answer(True)) == "correct"
+    assert M.error_kind(answer(False, valid=False)) == "unparsable"
+    assert M.error_kind(answer(False, understood=True)) == "silent_wrong"  # a wrong objective goes to the verifier
+    assert M.error_kind(answer(False, understood=False)) == "safe_miss"  # a question back
 
 
 def test_the_majority_breaks_ties_towards_the_less_safe_kind() -> None:
@@ -141,7 +271,13 @@ def test_the_guard_wants_committed_code_the_preregistration_and_an_unspent_set(t
     register = tmp_path / "spent.json"
     monkeypatch.setattr(M, "commit", lambda: "abc1234")
     monkeypatch.setattr(M, "committed_decisions", lambda: f"- 2026-12-05 {M.PREREG_MARK}: ...")
+    monkeypatch.setattr(M, "prereg_commit", lambda: "f00d123")
+    monkeypatch.setattr(M, "code_changed_since", lambda rev: False)
     assert M.guard(register) == "abc1234"
+    monkeypatch.setattr(M, "code_changed_since", lambda rev: rev == "f00d123")  # code committed after the freeze
+    with pytest.raises(SystemExit, match="since the pre-registration"):
+        M.guard(register)
+    monkeypatch.setattr(M, "code_changed_since", lambda rev: False)
     monkeypatch.setattr(M, "committed_decisions", lambda: "nothing about it yet")
     with pytest.raises(SystemExit):
         M.guard(register)
@@ -156,33 +292,41 @@ def test_the_guard_wants_committed_code_the_preregistration_and_an_unspent_set(t
     assert M.guard(register, spent_name=None) == "abc1234"  # part B plays dev instances: no register entry
 
 
-def test_the_parse_reading_compares_with_m08b_held_out() -> None:
-    low, high = M.wilson(10, 50)
-    assert high < M.wilson(*M.M08B_HELDOUT)[0] and M.parse_reading(low, high) == "generalisation gap"
-    assert M.parse_reading(*M.wilson(45, 50)) == "comparable to M08b"
+def test_the_parse_reading_is_about_silent_wrongs_only() -> None:
+    assert M.silent_reading(0) == "no silent wrong"
+    assert M.silent_reading(1) == "silent wrongs found"
 
 
 def test_item_rows_and_the_summary_from_results_on_disk(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(M, "RESULTS", tmp_path)
     out = M.extraction_dir()
     out.mkdir(parents=True)
-    labels = [{"id": f"w-{k:02d}", "writer": "w", "style": "free", "lang": "fr", "expected": {"understood": True}}
-              for k in range(4)]
-    kinds = [reply(True), reply(False, understood=True), reply(False, understood=False), reply(False, valid=False)]
+    sources = {"s1": source("s1", "a"), "p1": source("p1", "b", kind="paper", licence="CC BY 4.0"),
+               "p1-fr": {"id": "p1-fr", "lang": "fr", "text": "b", "translated_from": "p1", "translated_by": "n"}}
+    labels = [{"id": f"g{k}", "source_id": sid, "lang": lang, "expected": {"understood": True}, "contested": k == 3}
+              for k, (sid, lang) in enumerate((("s1", "en"), ("p1", "en"), ("p1-fr", "fr"), ("s1", "en")))]
+    kinds = [answer(True), answer(False, understood=True), answer(False, understood=False), answer(False, valid=False)]
     items = [{"id": lab["id"], "text": "t", **kind} for lab, kind in zip(labels, kinds)]
     for r in range(1, M.REPEATS + 1):
         (out / f"{M.MODEL.replace(':', '_')}_r{r}.json").write_text(json.dumps({"items": items}))
     (out / "rules.json").write_text(json.dumps({"items": [dict(i, correct=False) for i in items]}))
-    rows = M.item_rows(labels)
+    rows = M.item_rows(labels, sources)
     assert [r["kind"] for r in rows] == ["correct", "silent_wrong", "safe_miss", "unparsable"]
+    assert [(r["source_type"], r["translated"]) for r in rows] == [("forum", "no"), ("paper", "no"),
+                                                                  ("paper", "yes"), ("forum", "no")]
     assert rows[0]["correct_of"] == "5/5"
     summary = {(r["part"], r["group"]): r for r in M.parse_summary(rows)}
-    assert summary[("parse", "all")]["k"] == 1 and summary[("parse", "all")]["reading"] == "generalisation gap"
+    assert summary[("parse", "all")]["k"] == 1 and summary[("parse", "all")]["reading"] == ""  # descriptive
+    assert summary[("set", "labelled understood")]["k"] == 4
+    assert summary[("parse", "translated=yes")]["n"] == 1
     assert summary[("parse errors", "silent_wrong")]["k"] == 1
+    assert summary[("parse errors", "silent_wrong")]["reading"] == "silent wrongs found"
+    assert summary[("parse errors", "silent_wrong")]["n"] == 3  # g3's label is contested: reported apart
+    assert summary[("parse errors", "silent_wrong, contested labels")]["n"] == 1
     assert summary[("parse", "rule parser (reference)")]["k"] == 0
 
 
-# ---------------------------------------------------------------- part B
+# ---------------------------------------------------------------- part B: the loop
 
 
 def loop_row(instance: str, wording: str, intent: int, met: float, objective: str = "o") -> dict:
@@ -201,6 +345,17 @@ def test_the_loop_pairs_paraphrase_with_template_by_instance() -> None:
     assert summary["loop, paraphrase minus template"]["reading"] in ("worse with new wording", "not separable")
 
 
+def test_scored_calls_refuse_another_model_or_policy(monkeypatch) -> None:
+    monkeypatch.setattr(M, "model_digest", lambda: "0123456789ab")
+    with pytest.raises(SystemExit, match="digest"):
+        M.check_model()
+    monkeypatch.setattr(M, "model_digest", lambda: M.MODEL_DIGEST)
+    monkeypatch.setattr(M, "guard", lambda **kw: "abc1234")
+    monkeypatch.setattr(M, "served_policy", lambda: ("p.zip", "slice-policy v7 (td3)"))
+    with pytest.raises(SystemExit, match="pre-registered"):
+        M.loop()
+
+
 def test_the_loop_reading() -> None:
     assert M.loop_reading(-0.2, -0.01) == "worse with new wording"
     assert M.loop_reading(-0.1, 0.05) == "not separable"
@@ -210,12 +365,13 @@ def test_the_loop_reading() -> None:
 def test_the_figures_draw_from_the_tables(tmp_path) -> None:
     from eval import plot_m17 as P
 
-    rng = __import__("numpy").random.default_rng(0)
+    rng = np.random.default_rng(0)
     kinds = ["correct"] * 30 + ["safe_miss"] * 5 + ["silent_wrong"] * 3 + ["unparsable"]
-    items = [{"id": f"{w}-{k:02d}", "writer": w, "style": s, "lang": lang, "kind": kinds[(k * 7 + n) % len(kinds)],
-              "rules_correct": False}
-             for n, w in enumerate(("ghita", "souhail")) for k, (s, lang) in
-             enumerate((s, lang) for s in ("free", "vague", "jargon") for lang in ("fr", "en") for _ in range(3))]
+    items = [{"id": f"g{n}-{k}", "source_type": t, "origin": "human", "lang": lang, "translated": tr,
+              "kind": kinds[(k * 7 + n) % len(kinds)], "rules_correct": False, "label_understood": k == 0,
+              "contested": k == 1}
+             for n, (t, tr) in enumerate((("forum", "no"), ("paper", "yes"))) for k, lang in
+             enumerate(lang for lang in ("fr", "en") for _ in range(9))]
     runs = [loop_row(f"f{k}", w, 0, float(rng.uniform())) for k in range(10) for w in M.WORDINGS]
     summary = M.parse_summary(items) + M.loop_summary(runs)
     for name, rows in (("s.csv", summary), ("i.csv", items), ("r.csv", runs)):
@@ -224,3 +380,14 @@ def test_the_figures_draw_from_the_tables(tmp_path) -> None:
     P.plot_parse(read["s.csv"], read["i.csv"]).savefig(tmp_path / "parse.png")
     P.plot_loop(read["s.csv"], read["r.csv"]).savefig(tmp_path / "loop.png")
     assert (tmp_path / "parse.png").stat().st_size > 10_000 and (tmp_path / "loop.png").stat().st_size > 10_000
+
+
+def test_a_question_without_a_licence_is_skipped_and_rounds_share_the_seen_questions() -> None:
+    ask = "<p>We need 5 Mbps for video.</p>"
+    closed = reply(ask, first_id=1)
+    del closed["items"][0]["content_license"]
+    assert H.candidates([("s", "q1", closed)]) == []
+    seen: set = set()
+    first = H.candidates([("s", "q1", reply(ask, first_id=7))], seen)
+    again = H.candidates([("s", "q2", reply(ask, ask, first_id=7))], seen)
+    assert [r["question_id"] for r in first] == [7] and [r["question_id"] for r in again] == [8]
