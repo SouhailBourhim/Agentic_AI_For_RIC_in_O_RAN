@@ -1,0 +1,119 @@
+{
+ "split": "m16_test",
+ "material_threshold": 0.02,
+ "t1a_min": 0.9,
+ "t1b_min": 0.5,
+ "min_share": 0.05,
+ "models": {
+  "sac_v9_noswitch_seed100_best": {
+   "material_cases": 98,
+   "t1a_share_positive": 0.8979591836734694,
+   "t1b_captured": 0.7617541337785398,
+   "t1a_pass": false,
+   "t1b_pass": true,
+   "t2_pass": true,
+   "pass": false,
+   "reward": 0.2748858541687427,
+   "equal_split_reward": 0.15353606691433155
+  },
+  "sac_v9_noswitch_seed101_best": {
+   "material_cases": 98,
+   "t1a_share_positive": 0.9183673469387755,
+   "t1b_captured": 0.7191018084345401,
+   "t1a_pass": true,
+   "t1b_pass": true,
+   "t2_pass": true,
+   "pass": true,
+   "reward": 0.2764143421799881,
+   "equal_split_reward": 0.15353606691433155
+  },
+  "sac_v9_noswitch_seed102_best": {
+   "material_cases": 98,
+   "t1a_share_positive": 0.7653061224489796,
+   "t1b_captured": 0.521986256943254,
+   "t1a_pass": false,
+   "t1b_pass": true,
+   "t2_pass": true,
+   "pass": false,
+   "reward": 0.28169382036244334,
+   "equal_split_reward": 0.15353606691433155
+  },
+  "sac_v9_noswitch_seed103_best": {
+   "material_cases": 98,
+   "t1a_share_positive": 0.8163265306122449,
+   "t1b_captured": 0.6063442952340723,
+   "t1a_pass": false,
+   "t1b_pass": true,
+   "t2_pass": true,
+   "pass": false,
+   "reward": 0.2863689949581892,
+   "equal_split_reward": 0.15353606691433155
+  },
+  "sac_v9_noswitch_seed104_best": {
+   "material_cases": 98,
+   "t1a_share_positive": 0.9285714285714286,
+   "t1b_captured": 0.7592511557435795,
+   "t1a_pass": true,
+   "t1b_pass": true,
+   "t2_pass": true,
+   "pass": true,
+   "reward": 0.27985532097407434,
+   "equal_split_reward": 0.15353606691433155
+  },
+  "tqc_v9_noswitch_seed100_best": {
+   "material_cases": 98,
+   "t1a_share_positive": 0.9489795918367347,
+   "t1b_captured": 0.7893190802886343,
+   "t1a_pass": true,
+   "t1b_pass": true,
+   "t2_pass": true,
+   "pass": true,
+   "reward": 0.2882130191393604,
+   "equal_split_reward": 0.15353606691433155
+  },
+  "tqc_v9_noswitch_seed101_best": {
+   "material_cases": 98,
+   "t1a_share_positive": 0.9387755102040817,
+   "t1b_captured": 0.7645316357857938,
+   "t1a_pass": true,
+   "t1b_pass": true,
+   "t2_pass": true,
+   "pass": true,
+   "reward": 0.2868414535510943,
+   "equal_split_reward": 0.15353606691433155
+  },
+  "tqc_v9_noswitch_seed102_best": {
+   "material_cases": 98,
+   "t1a_share_positive": 0.9387755102040817,
+   "t1b_captured": 0.8156691541949789,
+   "t1a_pass": true,
+   "t1b_pass": true,
+   "t2_pass": true,
+   "pass": true,
+   "reward": 0.2902209990190203,
+   "equal_split_reward": 0.15353606691433155
+  },
+  "tqc_v9_noswitch_seed103_best": {
+   "material_cases": 98,
+   "t1a_share_positive": 0.9081632653061225,
+   "t1b_captured": 0.7369570129264663,
+   "t1a_pass": true,
+   "t1b_pass": true,
+   "t2_pass": true,
+   "pass": true,
+   "reward": 0.2876397184539401,
+   "equal_split_reward": 0.15353606691433155
+  },
+  "tqc_v9_noswitch_seed104_best": {
+   "material_cases": 98,
+   "t1a_share_positive": 0.9081632653061225,
+   "t1b_captured": 0.825397858248866,
+   "t1a_pass": true,
+   "t1b_pass": true,
+   "t2_pass": true,
+   "pass": true,
+   "reward": 0.28979290865380153,
+   "equal_split_reward": 0.15353606691433155
+  }
+ }
+}

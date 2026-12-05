@@ -303,6 +303,7 @@ core, gNB, nrUE), **FlexRIC**, C xApps, **Docker**, on WSL2 with an RTX 5070 lap
 | M13 | The verifier answers a rejection with what would fit (an offer) | Done; sim (scripted, fresh split once, and LLM): delivered 0.848 → 0.954, guarantee in force unchanged; testbed S3: the guarantee in force fell 0.96 → 0.22 (the verifier ignores load), so offers are off by default, M13b next; [note](docs/learn/M13-rejection-offer.md) |
 | M13b | The verifier sizes a latency bound from the traffic | Closed, negative: pre-registered, dev failed (guarantee in force 0.930 vs 0.966 rejected, M13's offer 0.418; gain +0.026); switches off; [note](docs/learn/M13b-load-aware-bound.md) |
 | M14 | Other RL learners (SAC, TQC, CrossQ, PPO) against TD3 on M10c′'s recipe | Done, dev only: SAC better than TD3 (+0.022, inside the ±0.05 margin), TQC/CrossQ equivalent, PPO worse; best learner still "formula better" (−0.026); no M14b; [note](docs/learn/M14-algorithms.md) |
+| M16 | The served learner: SAC and TQC try for champion through the gate | Done: TQC passes the fresh held-out split on 5/5 seeds (SAC 2/5), beats v7 on dev (0.887 against 0.791) and is champion v18; on the testbed equal to v7 (S1 +0.003, S2 0.000, S3 +0.010); [note](docs/learn/M16-champion-learners.md) |
 
 </details>
 

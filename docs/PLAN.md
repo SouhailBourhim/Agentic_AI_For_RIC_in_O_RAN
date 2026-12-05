@@ -357,6 +357,21 @@ TD3 was the proposal's learner (DDPG, then TD3 as the planned fallback); only DQ
 
 **M14 done 2026-12-02 (dev only).** Tune ~7 h, confirm ~4 h 40 (15 in parallel; the probe under-estimated by ~1.6x). Chosen: sac_b, tqc_b, crossq_b, ppo_b. R1 vs TD3: SAC better +0.022 [0.006, 0.038] (inside the ±0.05 margin), TQC and CrossQ equivalent, PPO worse −0.079. R2: SAC − formula_est −0.026, formula better. By the rule fixed beforehand, no M14b; the served policy stays M10c′'s TD3. Note: [learn/M14-algorithms.md](learn/M14-algorithms.md).
 
+## 16. M16: the best learner for the served policy (decided 2026-12-03)
+
+Souhail: "use the best RL algo we have". M14 found no clear winner on the m10 cell and served nothing; M16 lets SAC and TQC try for champion through the existing gate. Recipe: M09h's `v9_noswitch` (the latest the gate accepts; v7's own M02b cell is refused by its profile check), M14's configs, fresh seeds 100-104, a fresh held-out split `m16_test` added to the gate's accepted splits. Rules in DECISIONS before training (228a60d); a paired testbed check, v18 against v7, frozen before its first run (f924516).
+
+| Step | What | Who |
+|---|---|---|
+| Train | `rl.sweep m16`, 10 runs, ~4 h | Souhail |
+| Held-out | `rl.goal_test --split m16_test --final`, once | Souhail |
+| Benchmark | `eval.benchmark --dev --study m16_tqc`, then `--compare` | Souhail |
+| Promote | register TQC's 5 seeds, `promote --auto`, both xApp images | me / Souhail |
+| Testbed | `eval.m16_testbed --play`, then `--replay` once | Souhail |
+| Note | `eval.plot_m16`, `docs/learn/M16-champion-learners.md` | me |
+
+**M16 done 2026-12-05.** TQC passed `m16_test` on all 5 seeds, SAC on 2; v18 (TQC seed 101) beat v7 on dev (0.887 against 0.791, no family below) and is champion. On the testbed v18 equals v7: medians S1 +0.003, S2 0.000, S3 +0.010 ("better", "no measurable difference", "better" by the rule). For M15: release v18's weights, not v7's.
+
 ## 8. Open questions
 
 - **OCUDU (formerly the srsRAN Project) as the RAN, instead of or next to OAI (supervisor's suggestion, 2026-11-17).** Not decided. What it would change, cost and how we would decide (a timeboxed spike first): [PERSPECTIVES.md, P-1](PERSPECTIVES.md#p-1-ocudu-formerly-the-srsran-project-as-the-ran-instead-of-or-next-to-oai).

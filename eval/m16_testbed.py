@@ -4,6 +4,8 @@ DECISIONS 2026-12-03).
   xapps/rl/build.sh 7 && xapps/rl/build.sh     both images from today's code (v7, then the champion v18)
   uv run python -m eval.m16_testbed --play     3 repeats x S1, S2, S3 x {v7, v18}, order rotated; resumes if stopped
   uv run python -m eval.m16_testbed --score    which pairs count, then the verdict per scenario
+  uv run python -m eval.m16_testbed --write    the same, plus the first tries set aside, into
+                                               docs/learn/data/M16-testbed.json (committed; read by eval.plot_m16)
   uv run python -m eval.m16_testbed --replay   once, after --score: replays the pairs that didn't count (the first try
                                                is kept as repeatN_lowcap, reported, not scored)
 
@@ -27,6 +29,7 @@ from eval.testbed_control import TestbedRun, check_image, play, require_testbed_
 from store.events import read_events
 
 RESULTS = Path("eval/results/m16_testbed")
+SCORE_FILE = Path("docs/learn/data/M16-testbed.json")
 ARMS = (("v7", "agentic-ric/rl-xapp:v7"), ("v18", "agentic-ric/rl-xapp:v18"))
 SCENARIOS = ("s1", "s2", "s3")
 REPEATS = (1, 2, 3)
@@ -125,6 +128,27 @@ def score() -> dict:
     return out
 
 
+def first_tries() -> dict:
+    """The pairs played before a replay (repeatN_lowcap), measured the same way: reported, never scored."""
+    out = {}
+    for scenario in SCENARIOS:
+        for repeat in REPEATS:
+            works = {arm: (RESULTS / run_of(arm, scenario, repeat).run_id).with_name(f"repeat{repeat}_lowcap")
+                     for arm, _ in ARMS}
+            if all(w.exists() for w in works.values()):
+                pair = {arm: measure(work, scenario) for arm, work in works.items()}
+                out[f"{scenario}/repeat{repeat}"] = {"counts": counts(pair), **pair}
+    return out
+
+
+def write(path: Path = SCORE_FILE) -> dict:
+    out = {"rule": "a pair counts when both runs are valid and each carried >= 0.68 Mb/s per PRB; verdict per "
+                   "scenario: median of v18 - v7 on intent 1's met, < -0.05 worse, > 0 better (DECISIONS 2026-12-03)",
+           **score(), "first_tries_not_scored": first_tries()}
+    path.write_text(json.dumps(out, indent=1, default=float) + "\n")
+    return out
+
+
 def replay() -> None:
     """Keep each pair that didn't count as repeatN_lowcap, then play it again (once: a second failure is left out)."""
     result = pairs()
@@ -151,11 +175,14 @@ def main() -> None:
     group.add_argument("--play", action="store_true")
     group.add_argument("--score", action="store_true")
     group.add_argument("--replay", action="store_true")
+    group.add_argument("--write", action="store_true")
     args = parser.parse_args()
     if args.play:
         play_all()
     elif args.replay:
         replay()
+    elif args.write:
+        print(json.dumps(write()["verdict"], indent=1), f"\nwrote {SCORE_FILE}")
     else:
         print(json.dumps(score(), indent=1, default=float))
 

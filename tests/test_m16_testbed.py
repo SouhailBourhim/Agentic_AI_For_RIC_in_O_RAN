@@ -107,3 +107,67 @@ def test_the_code_hash_tells_same_code_from_different_code(tmp_path: Path) -> No
     (tmp_path / "rl" / "runner.py").write_text("x = 1\n")
     (tmp_path / "rl" / "extra.py").write_text("")
     assert code_hash(tmp_path) != first
+
+
+def test_the_written_score_keeps_the_first_tries_apart_from_the_scored_pairs(monkeypatch: pytest.MonkeyPatch,
+                                                                             tmp_path: Path) -> None:
+    """--write stores the verdict from the pairs played last, and the pairs set aside by --replay only as reported."""
+    monkeypatch.setattr(m16, "RESULTS", tmp_path)
+    for arm, _ in m16.ARMS:
+        for scenario in m16.SCENARIOS:
+            for repeat in m16.REPEATS:
+                (tmp_path / m16.run_of(arm, scenario, repeat).run_id).mkdir(parents=True)
+    first = tmp_path / m16.run_of("v7", "s2", 1).run_id
+    for arm, _ in m16.ARMS:
+        (tmp_path / m16.run_of(arm, "s2", 1).run_id).with_name("repeat1_lowcap").mkdir()
+    met = {"v7": 0.8, "v18": 0.9}
+
+    def fake_measure(work: Path, scenario: str) -> dict:
+        lowcap = work.name.endswith("_lowcap")
+        arm = work.relative_to(tmp_path).parts[0]
+        return {"valid": True, "per_prb": 0.5 if lowcap else 0.75, "met": 0.0 if lowcap else met[arm], "fallbacks": 0}
+
+    monkeypatch.setattr(m16, "measure", fake_measure)
+    out = m16.write(tmp_path / "M16-testbed.json")
+    assert first.with_name("repeat1_lowcap").exists()
+    assert list(out["first_tries_not_scored"]) == ["s2/repeat1"]
+    assert not out["first_tries_not_scored"]["s2/repeat1"]["counts"]
+    assert out["verdict"]["s2"]["v18_minus_v7"] == pytest.approx([0.1, 0.1, 0.1])
+    assert (tmp_path / "M16-testbed.json").exists()
+
+
+def test_the_m16_figure_draws_from_the_committed_files_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from eval import plot_m16
+
+    monkeypatch.setattr(plot_m16, "MODELS", tmp_path / "absent")  # nothing git-ignored is read when drawing
+    fig = plot_m16.plot()
+    assert len(fig.axes) == 4
+    fig.savefig(tmp_path / "m16.png")
+
+
+def test_the_m16_table_marks_the_checkpoint_each_run_kept(tmp_path: Path) -> None:
+    import csv
+    import json
+
+    from eval import plot_m16
+
+    def check(step: int, t1a: bool, t1b: float) -> dict:
+        return {"step": step, "t1a_share_positive": 0.95 if t1a else 0.8, "t1b_captured": t1b, "reward": 0.2,
+                "t2_pass": True, "t1a_pass": t1a, "t1a_required": True}
+
+    models = tmp_path / "models"
+    models.mkdir()
+    (models / "tqc_v9_noswitch_seed100_validation.json").write_text(json.dumps(
+        [check(50_000, True, 0.6), check(75_000, False, 0.9), check(100_000, True, 0.7)]))
+    model = {"material_cases": 98, "t1a_share_positive": 0.95, "t1b_captured": 0.8, "t1a_pass": True,
+             "t1b_pass": True, "t2_pass": True, "pass": True, "reward": 0.29, "equal_split_reward": 0.15,
+             "original_gap": float("nan")}
+    test = tmp_path / "test_result.json"
+    test.write_text(json.dumps({"split": "m16_test", "material_threshold": 0.02, "t1a_min": 0.9, "t1b_min": 0.5,
+                                "min_share": 0.05, "models": {"tqc_v9_noswitch_seed100_best": model}}))
+    plot_m16.table(models, test, tmp_path)
+    with (tmp_path / "M16-validation.csv").open() as f:
+        rows = list(csv.DictReader(f))
+    assert [r["kept"] for r in rows] == ["False", "False", "True"]  # 75k has the best T1b but fails T1a
+    assert "original_gap" not in json.loads((tmp_path / "M16-heldout.json").read_text())["models"][
+        "tqc_v9_noswitch_seed100_best"]

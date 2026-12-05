@@ -37,7 +37,7 @@ Operator → Hermes Agent (chat UI, MCP client)
         → MCP gateway: ONLY submit_intent, get_kpis, get_status
         → LangGraph service (HTTP): parses the intent, proposes an RL objective
         → Deterministic verifier: bounds + safety checks (+ operator confirmation in demo mode)
-        → RL xApp (TD3, goal-conditioned): decides the PRB split per slice, fast loop
+        → RL xApp (TQC, goal-conditioned): decides the PRB split per slice, fast loop
         → RAN: OAI gNB + nrUE (rfsim) + OAI CN5G, slices eMBB / URLLC / best effort
 KPM monitoring xApp → KPI store → read by the RL xApp, the LangGraph service and get_kpis
 ```
@@ -79,7 +79,7 @@ in the docs that it is an emulation.
 
 ```
 sim/            gym environment of one cell with 3 slices
-rl/             TD3 training + policy wrapper (goal-conditioned)
+rl/             TD3/TQC training + policy wrapper (goal-conditioned)
 verifier/       objective schema (pydantic) + deterministic checks
 agent/          LangGraph service (FastAPI), internal tools, intent parsing
 gateway/        MCP server with the 3 tools; Hermes config example
@@ -99,8 +99,8 @@ docs/learn/     learning notes, one per checkpoint
 ## Tech stack
 
 - Python 3.11+, managed with `uv`. pytest. pydantic for all schemas. FastAPI for HTTP services.
-- gymnasium for the simulator, stable-baselines3 for TD3 (DDPG's successor, chosen in M02);
-  sb3-contrib for TQC and CrossQ (compared with SAC and PPO in M14).
+- gymnasium for the simulator, stable-baselines3 for TD3 (DDPG's successor, chosen in M02; champion v7
+  until M16); sb3-contrib for TQC (champion v18 since M16) and CrossQ (compared with SAC and PPO in M14).
 - LangGraph for the agent. LLM via Ollama (local, ~8B model with tool calling, e.g. Qwen), behind a
   small client so a cloud API model can be swapped in for comparison.
 - Official MCP Python SDK for the gateway.

@@ -1,0 +1,288 @@
+{
+ "rule": "a pair counts when both runs are valid and each carried >= 0.68 Mb/s per PRB; verdict per scenario: median of v18 - v7 on intent 1's met, < -0.05 worse, > 0 better (DECISIONS 2026-12-03)",
+ "s1/repeat1": {
+  "counts": false,
+  "v7": {
+   "valid": true,
+   "per_prb": 0.7647734545454544,
+   "met": 0.9665551839464883,
+   "fallbacks": 1
+  },
+  "v18": {
+   "valid": false,
+   "per_prb": 0.7671443636363636,
+   "met": 0.9765886287625418,
+   "fallbacks": 1
+  }
+ },
+ "s1/repeat2": {
+  "counts": true,
+  "v7": {
+   "valid": true,
+   "per_prb": 0.7586581818181819,
+   "met": 0.9665551839464883,
+   "fallbacks": 1
+  },
+  "v18": {
+   "valid": true,
+   "per_prb": 0.7656339200000001,
+   "met": 0.9732441471571907,
+   "fallbacks": 1
+  }
+ },
+ "s1/repeat3": {
+  "counts": true,
+  "v7": {
+   "valid": true,
+   "per_prb": 0.7613138181818182,
+   "met": 0.9732441471571907,
+   "fallbacks": 1
+  },
+  "v18": {
+   "valid": true,
+   "per_prb": 0.7630961328903655,
+   "met": 0.9732441471571907,
+   "fallbacks": 1
+  }
+ },
+ "s2/repeat1": {
+  "counts": true,
+  "v7": {
+   "valid": true,
+   "per_prb": 0.7007906666666666,
+   "met": 0.8314606741573034,
+   "fallbacks": 1
+  },
+  "v18": {
+   "valid": true,
+   "per_prb": 0.6969408780487805,
+   "met": 0.6145251396648045,
+   "fallbacks": 1
+  }
+ },
+ "s2/repeat2": {
+  "counts": true,
+  "v7": {
+   "valid": true,
+   "per_prb": 0.7438354285714286,
+   "met": 0.9497206703910615,
+   "fallbacks": 0
+  },
+  "v18": {
+   "valid": true,
+   "per_prb": 0.7337652,
+   "met": 0.9497206703910615,
+   "fallbacks": 0
+  }
+ },
+ "s2/repeat3": {
+  "counts": true,
+  "v7": {
+   "valid": true,
+   "per_prb": 0.7675043428571429,
+   "met": 0.9776536312849162,
+   "fallbacks": 0
+  },
+  "v18": {
+   "valid": true,
+   "per_prb": 0.7444983111111111,
+   "met": 0.9832402234636871,
+   "fallbacks": 0
+  }
+ },
+ "s3/repeat1": {
+  "counts": true,
+  "v7": {
+   "valid": true,
+   "per_prb": 0.735927,
+   "met": 0.9463087248322147,
+   "fallbacks": 2
+  },
+  "v18": {
+   "valid": true,
+   "per_prb": 0.7409255555555556,
+   "met": 0.9565217391304348,
+   "fallbacks": 1
+  }
+ },
+ "s3/repeat2": {
+  "counts": true,
+  "v7": {
+   "valid": true,
+   "per_prb": 0.7208023921568628,
+   "met": 0.919732441471572,
+   "fallbacks": 1
+  },
+  "v18": {
+   "valid": true,
+   "per_prb": 0.7157465555555556,
+   "met": 0.9331103678929766,
+   "fallbacks": 1
+  }
+ },
+ "s3/repeat3": {
+  "counts": true,
+  "v7": {
+   "valid": true,
+   "per_prb": 0.736478888888889,
+   "met": 0.979933110367893,
+   "fallbacks": 1
+  },
+  "v18": {
+   "valid": true,
+   "per_prb": 0.7448747428571428,
+   "met": 0.9664429530201343,
+   "fallbacks": 1
+  }
+ },
+ "verdict": {
+  "s1": {
+   "v18_minus_v7": [
+    0.006688963210702337,
+    0.0
+   ],
+   "median": 0.0033444816053511683,
+   "reading": "better"
+  },
+  "s2": {
+   "v18_minus_v7": [
+    -0.21693553449249892,
+    0.0,
+    0.005586592178770888
+   ],
+   "median": 0.0,
+   "reading": "no measurable difference"
+  },
+  "s3": {
+   "v18_minus_v7": [
+    0.01021301429822008,
+    0.013377926421404673,
+    -0.013490157347758713
+   ],
+   "median": 0.01021301429822008,
+   "reading": "better"
+  }
+ },
+ "first_tries_not_scored": {
+  "s1/repeat1": {
+   "counts": false,
+   "v7": {
+    "valid": false,
+    "per_prb": 0.15978983333333333,
+    "met": 0.059027777777777776,
+    "fallbacks": 2
+   },
+   "v18": {
+    "valid": false,
+    "per_prb": 0.17496325000000001,
+    "met": 0.05442176870748299,
+    "fallbacks": 2
+   }
+  },
+  "s1/repeat2": {
+   "counts": false,
+   "v7": {
+    "valid": true,
+    "per_prb": 0.535959850945495,
+    "met": 0.7777777777777778,
+    "fallbacks": 1
+   },
+   "v18": {
+    "valid": true,
+    "per_prb": 0.5125425454545455,
+    "met": 0.7457627118644068,
+    "fallbacks": 2
+   }
+  },
+  "s1/repeat3": {
+   "counts": false,
+   "v7": {
+    "valid": false,
+    "per_prb": 0.7145042,
+    "met": 0.9158249158249159,
+    "fallbacks": 1
+   },
+   "v18": {
+    "valid": false,
+    "per_prb": 0.701026947368421,
+    "met": 0.8993288590604027,
+    "fallbacks": 2
+   }
+  },
+  "s2/repeat2": {
+   "counts": false,
+   "v7": {
+    "valid": true,
+    "per_prb": 0.6290730571428571,
+    "met": 0.9382022471910112,
+    "fallbacks": 2
+   },
+   "v18": {
+    "valid": true,
+    "per_prb": 0.6779913333333333,
+    "met": 0.7570621468926554,
+    "fallbacks": 2
+   }
+  },
+  "s2/repeat3": {
+   "counts": false,
+   "v7": {
+    "valid": true,
+    "per_prb": 0.58040925,
+    "met": 0.7078651685393258,
+    "fallbacks": 2
+   },
+   "v18": {
+    "valid": true,
+    "per_prb": 0.6645392272727273,
+    "met": 0.776536312849162,
+    "fallbacks": 2
+   }
+  },
+  "s3/repeat1": {
+   "counts": false,
+   "v7": {
+    "valid": false,
+    "per_prb": 0.4666597419354838,
+    "met": 0.7627118644067796,
+    "fallbacks": 1
+   },
+   "v18": {
+    "valid": true,
+    "per_prb": 0.5827602105263158,
+    "met": 0.2255892255892256,
+    "fallbacks": 1
+   }
+  },
+  "s3/repeat2": {
+   "counts": false,
+   "v7": {
+    "valid": true,
+    "per_prb": 0.40551935,
+    "met": 0.2972972972972973,
+    "fallbacks": 1
+   },
+   "v18": {
+    "valid": true,
+    "per_prb": 0.6862148888888888,
+    "met": 0.835016835016835,
+    "fallbacks": 1
+   }
+  },
+  "s3/repeat3": {
+   "counts": false,
+   "v7": {
+    "valid": false,
+    "per_prb": 0.6564909090909091,
+    "met": 0.6666666666666666,
+    "fallbacks": 2
+   },
+   "v18": {
+    "valid": true,
+    "per_prb": 0.6360205492063492,
+    "met": 0.6868686868686869,
+    "fallbacks": 1
+   }
+  }
+ }
+}

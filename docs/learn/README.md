@@ -73,3 +73,6 @@ One note per checkpoint, in the order they were built. Each one has the same sev
 
 **M14: other learners**
 - [M14](M14-algorithms.md): SAC, TQC, CrossQ and PPO against TD3; none reaches the formula (dev only).
+
+**M16: the served learner**
+- [M16](M16-champion-learners.md): TQC passes where SAC fails, becomes champion v18, and matches v7 on the real cell.
