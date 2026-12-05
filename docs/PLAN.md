@@ -360,11 +360,13 @@ TD3 was the proposal's learner (DDPG, then TD3 as the planned fallback); only DQ
 
 ## 15. M15: close-out (decided 2026-12-02)
 
-The project ends at v1.0.0, tagged after M16 (the served learner) and M17 (operator wording it was never
-tuned on); no other experiment, every held-out split spent once (`learn/data/spent_sets.json`). M15 adds the last evidence archive, the champion's weights as a release
-asset (`uv run python -m mlops.fetch`, SHA-256 checked), one figure of every registered comparison
-(`eval/plot_final.py`) and this status. Note: [learn/M15-close-out.md](learn/M15-close-out.md). The final
-report (French) is written from [CLAIMS.md](CLAIMS.md) after this.
+v1.0.0 is tagged after M16 (the served learner) and M17 (operator wording it was never tuned on). No held-out
+split has been scored twice since the spent-set register (2026-11-09, `learn/data/spent_sets.json`);
+`goal_test/test` was used twice before it (M02b, then M04a's floor round), and `m13b_test` was never played. After
+M17, Souhail decided one more checkpoint, M18 (§18), which ships as v1.1. M15 adds the v1.0 evidence archive, the
+champion's weights as a release asset (`uv run python -m mlops.fetch`, SHA-256 checked), one figure of every
+registered comparison (`eval/plot_final.py`) and this status. Note: [learn/M15-close-out.md](learn/M15-close-out.md).
+The final report (French) is written from [CLAIMS.md](CLAIMS.md) after this.
 
 **The proposal's objectives, at the end** (the review's table of 2026-11-11, `REVIEW-2026-11-11.md` §2,
 in its final state):
@@ -452,7 +454,7 @@ Souhail: "use the best RL algo we have". M14 found no clear winner on the m10 ce
 
 Souhail asked whether the agent is overfit on our intents: one author (a Claude model) wrote every intent, the rules and
 the prompt, and the loop benchmarks use one template per language. The Large Telecom Model comparison (Pr. Benjillali's
-email) is deferred; it can reuse this set. On 2026-12-05 Souhail handed the writers' part to Claude, with research
+email) is deferred; it can reuse this set (taken up as M18's LTM arm, §18). On 2026-12-05 Souhail handed the writers' part to Claude, with research
 outside Claude's own knowledge. So the texts are **sentences other people wrote** (Stack Exchange, arXiv papers, public
 intent datasets, a French forum), kept verbatim under closed edit rules (trim, anonymise, translate). The French
 shortfall is translated by Nemotron on NIM's free tier. Each row has its provenance and licence
@@ -479,8 +481,33 @@ request reach the verifier as a wrong objective?), and Part B carries the wordin
 | Note | `eval.m17 --table`, `eval.plot_m17`, `docs/learn/M17-generalisation.md` | me |
 
 **Done 2026-12-05** ([M17](learn/M17-generalisation.md)): Part A "silent wrongs found" (4/26 uncontested); Part B
-"not separable" (−0.010, [−0.029, 0.000]). Proposed, not built: a deterministic "done" check in reflect
-(a target under 90 % means revise) and asking back when no slice is named.
+"not separable" (−0.010, [−0.029, 0.000]). Proposed in M17 and decided on 2026-12-05 as M18 (§18): a deterministic
+"done" check in reflect (a target under 90 % means revise) and asking back when no slice is named.
+
+## 18. M18: deterministic guards around the LLM (decided 2026-12-05, after the v1.0.0 tag)
+
+Souhail asked whether a Large Telecom Model would do better on M17's outside requests, and for a fix either way. My
+assessment: probably not for M17's failures. They are behaviour against our label rules (a slice guessed, a priority
+invented) and a number comparison in reflect, not missing telecom knowledge. So the fix is deterministic code around
+the LLM, and the LTM question is measured, not argued.
+
+| Part | What |
+|---|---|
+| Guards | `grounding()` after the parse step. G1 (rules 4, 5, 8): every slice the facts use is named in the text or by a rule-4 word, else ask back. G2 (rules 9, 11): an uplink word means ask back. G3: a priority with no rule-2 word is dropped. No prompt change (v2). |
+| Reflect | Decided by the rule the no-LLM path uses (revise when a target is met < 90 % of the time); the LLM call is removed. |
+| Fresh set | ~40 externally sourced items harvested and labelled as in M17, scored once (`m18/general`); out-of-scope cap 1/2. |
+| Readings | "Guards help" if guarded silent wrongs < raw, and no item right raw is wrong guarded (registered). Regression of the guards on the recorded replies of tune (20/20), M08b, M09f, M17. Reflect: M17's Part B replay and M16's dev benchmark (non-inferiority, 0.887 − 0.02). |
+| LTM arm | `att/OTel-LLM-8.2B-IT` (full fine-tune of Qwen3-8B, English only), raw and guarded, on M17's and the fresh set's English items; descriptive. |
+
+| Step | What | Who |
+|---|---|---|
+| Build | guards, reflect by rule, tests | me |
+| Set | fresh harvest, labels, regression of the guards on recorded replies; freeze | me, with Souhail's OK |
+| Runs | Part A′, reflect replay and dev benchmark, OTel download, import and runs | Souhail |
+| Note | tables, figures, `docs/learn/M18-guards.md` | me |
+
+Plan approved 2026-12-05; the rules are pre-registered in DECISIONS before any scored call; the reviewer runs after each
+phase.
 
 ## 8. Open questions
 

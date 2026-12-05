@@ -32,7 +32,7 @@ and three phones, with the FlexRIC controller) running in Docker.
 | **Approach** | Give each part only the job it is good at: the LLM *understands*, plain Python *verifies*, RL *acts* in real time. Safety comes from what each part can reach, not from what the LLM promises. |
 | **Runs on** | A Python simulator and a real OAI 5G cell, behind one interface. The agent, verifier and controller don't know which one is underneath. |
 | **Evidence** | Every claim with its experiment, number, interval and verdict, negative results included: **[docs/CLAIMS.md](docs/CLAIMS.md)**. |
-| **Scale** | At v1.0: ~36,500 lines of Python and C (a quarter of them tests), 900+ automated tests in CI, 40 written technical notes ([index](docs/learn/README.md)), ~300 dated design decisions. |
+| **Scale** | At v1.0: ~37,400 lines of Python and C (a quarter of them tests), 900+ automated tests in CI, 41 written technical notes ([index](docs/learn/README.md)), ~300 dated entries in the decision log. |
 
 ## Highlights
 
@@ -338,9 +338,10 @@ core, gNB, nrUE), **FlexRIC**, C xApps, **Docker**, on WSL2 with an RTX 5070 lap
 | M13 | The verifier answers a rejection with what would fit (an offer) | Done; sim (scripted, fresh split once, and LLM): delivered 0.848 → 0.954, guarantee in force unchanged; testbed S3: the guarantee in force fell 0.96 → 0.22 (the verifier ignores load), so offers are off by default, M13b next; [note](docs/learn/M13-rejection-offer.md) |
 | M13b | The verifier sizes a latency bound from the traffic | Closed, negative: pre-registered, dev failed (guarantee in force 0.930 vs 0.966 rejected, M13's offer 0.418; gain +0.026); switches off; [note](docs/learn/M13b-load-aware-bound.md) |
 | M14 | Other RL learners (SAC, TQC, CrossQ, PPO) against TD3 on M10c′'s recipe | Done, dev only: SAC better than TD3 (+0.022, inside the ±0.05 margin), TQC/CrossQ equivalent, PPO worse; best learner still "formula better" (−0.026); no M14b; [note](docs/learn/M14-algorithms.md) |
-| M15 | Close-out: final evidence archive, the champion's weights as a release asset, every registered comparison in one figure, docs brought up to date | Done (tagged v1.0.0 after M17): `uv run python -m mlops.fetch` installs champion v18; [note](docs/learn/M15-close-out.md) |
+| M15 | Close-out: the v1.0 evidence archive, the champion's weights as a release asset, every registered comparison in one figure, docs brought up to date | Done (tagged v1.0.0 after M17): `uv run python -m mlops.fetch` installs champion v18; [note](docs/learn/M15-close-out.md) |
 | M16 | The served learner: SAC and TQC try for champion through the gate | Done: TQC passes the fresh held-out split on 5/5 seeds (SAC 2/5), beats v7 on dev (0.887 against 0.791) and is champion v18; on the testbed equal to v7 (S1 +0.003, S2 0.000, S3 +0.010); [note](docs/learn/M16-champion-learners.md) |
-| M17 | Operator wording the agent was never tuned on: 28 outside requests (Part A) and 37 paraphrases in the loop (Part B), pre-registered | Done: A "silent wrongs found" (4/26 uncontested: a slice picked when none is named); B "not separable" (−0.010 [−0.029, 0.000]); differences traced to reflect (2) and parse (1); [note](docs/learn/M17-generalisation.md) |
+| M17 | Operator wording the agent was never tuned on: 28 outside requests (Part A) and 37 paraphrases in the loop (Part B), pre-registered | Done: A "silent wrongs found" (4/26 uncontested: 3 a slice picked when none is named, 1 a priority invented); B "not separable" (−0.010 [−0.029, 0.000]); differences traced to reflect (2) and parse (1); [note](docs/learn/M17-generalisation.md) |
+| M18 | Deterministic guards around the LLM (slice grounding, uplink, priority words; reflect by rule) and a measured telecom-LLM arm (OTel-LLM-8.2B-IT) | Planned for v1.1 ([PLAN §18](docs/PLAN.md#18-m18-deterministic-guards-around-the-llm-decided-2026-12-05-after-the-v100-tag)) |
 
 </details>
 

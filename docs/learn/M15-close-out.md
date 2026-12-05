@@ -16,7 +16,7 @@ M15 closes the project without new experiments.
   - CLAIMS gets C20's upstream status and a wording fix to C29;
   - THREAT_MODEL gets T24;
   - CLAUDE.md is aligned.
-- The last evidence archive and the v1.0.0 tag and release close it (§4).
+- The v1.0 evidence archive and the v1.0.0 tag and release close it (§4).
 
 ## 2. Where it sits in the architecture
 
@@ -79,8 +79,8 @@ The figure:
    - M11d's D pooled per cell.
 
    Those rules are stated on exactly these differences. The verdict printed is the scorer's own boolean.
-4. **Three panels** ([`PANELS`, :183](../../eval/plot_final.py#L183)), one per question, each with its own x
-   range (a fourth, M17's, since 2026-12-05).
+4. **Four panels** ([`PANELS`, :183](../../eval/plot_final.py#L183)), one per question, each with its own x
+   range (the fourth, M17's, since 2026-12-05).
    - The ranges are a display choice.
    - A value outside its panel is drawn at the edge and marked "off scale"; only M13's testbed harm, −0.742, is.
    - Its number stays in the text column.
@@ -113,8 +113,8 @@ uv run python -m demo
 ```
 
 Fetch then prints `installed var/policy_cache/tqc_v9_noswitch_seed101_best.zip: slice-policy v18
-(tqc_v9_noswitch_seed101_best) [release v1.0.0], SHA-256 checked`. The demo's executor line names that label
-instead of the formula.
+(tqc_v9_noswitch_seed101_best) [release v1.0.0], SHA-256 checked; the runner and the demo now serve it`. The demo's
+executor line names that label instead of the formula.
 
 The tests:
 - [tests/test_fetch.py](../../tests/test_fetch.py) uses no network. A local file stands in for the release over
@@ -127,7 +127,8 @@ The tests:
   - every plotted value equals the scorer's number;
   - each interval reading is what the registered reading function says of that interval;
   - each of the 17 "holds" or "fails" agrees with its threshold;
-  - M16's rows are the benchmark's and the testbed scorer's numbers.
+  - M16's rows are the benchmark's and the testbed scorer's numbers;
+  - M17's row is the paired difference and interval `eval.m17` wrote, with its reading.
 
 `uv run python -m eval.plot_final` prints this table and writes the figure:
 
@@ -163,6 +164,8 @@ C27   M13 testbed   testbed  −0.742                           −0.050        
 C28   M13b G        dev      +0.026                           +0.050           fails
 C28   M13b H        dev      −0.037                           −0.020           fails
 C24   M10d H-d      testbed  +0.003                           −0.050           holds
+-- Does it hold on new wording? (M17)
+C33   M17 B         dev      −0.010  [−0.029, 0.000]          0.000            not separable
 ```
 
 ![Every registered comparison of the project in one figure](img/M15-evidence.png)
@@ -177,10 +180,10 @@ How to read it:
 - The right-hand columns repeat the value and give the verdict in the scorer's words.
 
 What the panels say:
-- **Top panel:** LLM + RL beats a static split under load (C11) and RL without goals on a new goal (C12) by
+- **First panel:** LLM + RL beats a static split under load (C11) and RL without goals on a new goal (C12) by
   wide margins. It loses to the LLM setting the split itself on fast dynamics (C13 fails). It stays within the
   margin of static on easy intents (C15).
-- **Middle panel:** every RL-against-formula row sits left of zero:
+- **Second panel:** every RL-against-formula row sits left of zero:
   - on M09d's F3, −0.307 (C14);
   - on the harder cell, −0.046, "formula better" (C19);
   - for the best of four other learners, −0.026 (C29).
@@ -188,12 +191,15 @@ What the panels say:
   Among the learners, only PPO falls outside the ±0.05 band against TD3. The last four rows are M16: the
   dev benchmark that let TQC (v18) replace v7 through the gate (C30), and the paired testbed check, where v18
   does as well as v7 in S1, S2 and S3 (C31).
-- **Bottom panel:** what was added around the executor.
+- **Third panel:** what was added around the executor.
   - The monitor's rules hold on the test split and it helps on the testbed (C25).
   - The shield's gain over the monitor is under its threshold (C26).
   - The offer holds on the simulator and harms the guarantee on the testbed, off scale (C27).
   - The load-aware offer fails both rules on dev (C28).
   - The demand measured by the gNB holds (C24).
+- **Fourth panel (M17):** paraphrase − template on the dev loop, −0.010 [−0.029, 0.000], "not separable" (C33).
+  M17's Part A (C32) is registered but not drawn: its reading is a count of silent wrongs against 0, not a paired
+  difference.
 
 The counts quoted in the README were measured with:
 ```bash
@@ -204,9 +210,9 @@ ls docs/learn/M*.md | wc -l                              # learning notes
 grep -c '^- 20' docs/DECISIONS.md                        # dated decisions
 ```
 
-The last evidence archive and the tag:
+The v1.0 evidence archive and the tag:
 ```bash
-uv run python -m mlops.archive --archive /mnt/d/backup/agentic-ric-evidence-2026-12-02-final.tar
+uv run python -m mlops.archive --archive /mnt/d/backup/agentic-ric-evidence-2026-12-05-v1.0.0.tar
 uv run python -m mlops.archive --verify
 gh release view v1.0.0
 ```
@@ -234,10 +240,7 @@ gh release view v1.0.0
   - Every value comes from a scorer's committed output, and every threshold is imported from the scorer.
   - The four derived differences are the ones their rules are stated on.
   - The tests check that each verdict agrees with its threshold.
-- **Fourth panel (M17):** paraphrase − template on the dev loop, −0.010 [−0.029, 0.000], "not separable" (C33).
-  M17's Part A (C32) is registered but not drawn: its reading is a count of silent wrongs against 0, not a paired
-  difference.
-- **Three panels with their own scales.**
+- **Four panels with their own scales.**
   - The effects run from −0.742 to +0.537, while the thresholds sit within ±0.05 of zero, so one axis would
     flatten every threshold.
   - The price is that panels can't be compared by eye. The shared unit (a share, 0 to 1) and the text column
@@ -269,7 +272,7 @@ gh release view v1.0.0
    beside the file can be swapped together with it. The one in git changes only with a commit. It is still only
    as trustworthy as the repository, which is why a real system signs its artifacts.
 4. **The M13 testbed row is drawn at the edge of its panel. Is that honest?** Its −0.742 lies far outside the
-   bottom panel's range (−0.1 to 0.2). That range keeps the thresholds near zero visible. The marker sits at the
+   third panel's range (−0.1 to 0.2). That range keeps the thresholds near zero visible. The marker sits at the
    edge with "off scale", and the exact value and the verdict "fails" are printed beside it and in the table view.
 5. **C19 and the M14 R2 row are both left of zero. Why does CLAIMS call one "fails" and the other "holds"?** C19
    claims that RL beats the formula, which fails. C29 claims that no other learner closes the gap, which holds.

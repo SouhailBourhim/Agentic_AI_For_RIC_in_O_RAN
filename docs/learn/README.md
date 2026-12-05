@@ -81,4 +81,4 @@ One note per checkpoint, in the order they were built. Each one has the same sev
 - [M16](M16-champion-learners.md): TQC passes where SAC fails, becomes champion v18, and matches v7 on the real cell.
 
 **M17: wording the agent was never tuned on**
-- [M17](M17-generalisation.md): 28 outside requests and 37 paraphrases; silent wrongs found (a slice picked when none is named), the loop not separable, three differences traced to reflect and parse.
+- [M17](M17-generalisation.md): 28 outside requests and 37 paraphrases; silent wrongs found (3 a slice picked when none is named, 1 a priority invented), the loop not separable, three differences traced to reflect and parse.

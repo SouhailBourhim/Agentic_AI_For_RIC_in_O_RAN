@@ -1,7 +1,7 @@
 [project]
 name = "agentic-ric-oran"
-version = "0.1.0"
-description = "LLM agent (LangGraph) steering a goal-conditioned RL xApp (TD3) for RAN slicing, behind a deterministic verifier."
+version = "1.0.0"
+description = "LLM agent (LangGraph) steering a goal-conditioned RL xApp (TQC since M16; TD3 before) for RAN slicing, behind a deterministic verifier."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
@@ -43,8 +43,8 @@ testpaths = ["tests"]
 # the root on sys.path for the tests instead of installing the project.
 pythonpath = ["."]
 
-# torch from the CPU-only index: ~200 MB instead of a multi-GB CUDA build. DDPG's small
-# networks train fast on 32 CPU threads, and the GPU stays free for Ollama (DECISIONS.md).
+# torch from the CPU-only index: ~200 MB instead of a multi-GB CUDA build. The actor-critic's
+# small networks train fast on 32 CPU threads, and the GPU stays free for Ollama (DECISIONS.md).
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"

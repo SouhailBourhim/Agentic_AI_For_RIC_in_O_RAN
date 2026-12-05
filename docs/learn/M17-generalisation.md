@@ -198,7 +198,7 @@ time: the agent overrode it to "done", so the loop was unaffected.)
   "same objective" row inherited from M09i ignores weights, which I only saw while explaining f4_25; its description
   now says so, and the weights row was added next to it.
 - **What a real system would do differently.** The two failure modes have deterministic fixes outside the LLM,
-  proposed here and not built in M17 (no change in `agent/` was the rule):
+  proposed here and not built in M17 (no change in `agent/` was the rule; decided on 2026-12-05 as M18, PLAN §18):
   - reflect: make the "done" side symmetric to the existing override — a target met less than 90 % of the time
     means revise, whatever the model says;
   - parse: ask back when no slice is named (a check on the text, like the scope hint), and treat "uplink" as out of
