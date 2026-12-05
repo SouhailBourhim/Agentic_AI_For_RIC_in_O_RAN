@@ -2,7 +2,7 @@
 
 Trained weights are not in git (CLAUDE.md). A clean clone has no MLflow registry and no policy cache, so
 the runner has no champion to serve and the demo falls back to the formula executor. This downloads the
-champion (slice-policy v7, the file the runner serves since M04a's floor retraining) from the GitHub
+champion (slice-policy v18, TQC, served since M16's promotion; v7 before it) from the GitHub
 release, checks its SHA-256 against the value written below, and puts it where rl.runner.load_policy and
 the demo already look: var/policy_cache/<file> plus served.json.
 
@@ -22,12 +22,12 @@ from pathlib import Path
 from mlops.archive import file_sha256
 from rl.runner import POLICY_CACHE
 
-FILE = "td3_noreward_floor_seed20_best.zip"
+FILE = "tqc_v9_noswitch_seed101_best.zip"
 RELEASE_URL = f"https://github.com/SouhailBourhim/Agentic_AI_For_RIC_in_O_RAN/releases/download/v1.0.0/{FILE}"
-# The SHA-256 of the served champion (var/policy_cache/td3_noreward_floor_seed20_best.zip on the machine that
+# The SHA-256 of the served champion (var/policy_cache/tqc_v9_noswitch_seed101_best.zip on the machine that
 # trained it). Written here, in git, so a file swapped on the release side is refused.
-SHA256 = "90480062d922d2aa2e03d4aa142453b1d7fcbee60bc562545fdafd1c910265ba"
-LABEL = "slice-policy v7 (td3_noreward_floor_seed20_best) [release v1.0.0]"
+SHA256 = "c836a5f2916bdf1fc48206b236fcec0d23e96807c346e30254c265d9d1c4da2c"
+LABEL = "slice-policy v18 (tqc_v9_noswitch_seed101_best) [release v1.0.0]"
 
 
 def fetch(url: str = RELEASE_URL, sha256: str = SHA256, cache: Path = POLICY_CACHE) -> Path:
