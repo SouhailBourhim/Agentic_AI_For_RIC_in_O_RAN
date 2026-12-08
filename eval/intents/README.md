@@ -212,3 +212,91 @@ reported on its own line and not counted in the registered reading. The checkers
 that rule 8 gives only English variants of rule 4's "faible latence" ("latence ultra-faible");
 no label depends on it. Souhail could veto any label when reviewing the freeze
 commit.
+
+# A second fresh set, for the guards (M18)
+
+M18 puts deterministic guards between the parse and the verifier (`agent/parser.py`
+`grounding`) and measures them, and a telecom model, on wording neither was written from. The
+guard code was committed (`c63e654`) before any sentence below was fetched. The set is built
+with M17's machinery, sentence rule, edit rules and annotation rules 1–16; rule 8's French forms
+and inflections were added before its labels. Read it as M17's set: **externally sourced,
+Claude-curated** text.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `m18_sources.jsonl` | the source register, in `m17_sources.jsonl`'s format (53 rows) |
+| `m18_translations.jsonl` | French rows made from English register rows by Nemotron on NIM's free tier (`eval.m18_harvest --translate`), with M17's prompt; never by Claude |
+| `m18_harvest_log.jsonl` | every candidate looked at, with its round: kept, rejected, left in the translation pool, not translated, dropped by the cap, with the reason |
+| `m18_general.jsonl` | the blind set (`m18/general`), in `m17_general.jsonl`'s format |
+
+## How the sentences were chosen
+
+Nothing M17 looked at is taken again: its 17 Stack Exchange questions are skipped, and its
+dataset rows are left out of the draw (`eval/m18_harvest.py`, `m17_questions`, `m17_texts`).
+
+1. **Stack Exchange**: the same three sites, sentence rule and cap of 3 per query as M17. Three
+   rounds of fixed queries, each written in `eval/m18_harvest.py` before its own results were
+   read. No query asks for "uplink" or "downlink", so the harvest doesn't go looking for what a
+   guard catches. Round 1 (18 queries) gave 8 candidates: the API matches every word of a query,
+   and most of the longer ones matched nothing. Round 2 (13 shorter queries) gave 25. Round 3
+   (13 more, Souhail's choice when rounds 1–2 left the set short) gave 14. Of the 47 candidates,
+   17 asked nothing of a network (rejected), 17 are in the set and 13 were dropped by the cap.
+2. **Papers** (arXiv, none used in M17): two web searches, their queries in the log's `query`
+   field. The rule was declared after the first search, which took one example. It keeps the
+   first 3 example intents a paper prints, skipping placeholders, keyword fragments and the
+   paper's own prose paraphrases. Each quote was checked word for word
+   against the fetched page. Of 10 papers, 5 print example intents (11 in all, every one out of
+   scope at selection). The other 5 were rejected: 4 print no example intent and 1 repeats
+   arXiv:2403.02238's.
+3. **Datasets** (Contract-based, ORION, Lumi): rows drawn with `random.Random(18)` from the rows
+   M17 did not look at (`eval.m18_harvest --draw-datasets DIR` repeats the draw). ORION gives 8
+   (4 to the English set, 4 to the translation pool). Contract-based and Lumi give 2 each (1 to the
+   English set), because every row M17 drew from them was out of scope. The English set holds at
+   most 6 dataset rows (`EN_QUOTAS` in `eval/m18.py`, checked by `--check-set`), so these short,
+   templated requests can't outweigh the forum and paper text; it holds exactly 6.
+4. **French forums** (forum.hardware.fr, network section): 7 threads whose titles match the keyword
+   rule. None holds a sentence that fits the rule: each first post reports a problem and asks for
+   no change. So the French part is the 4 Nemotron translations of ORION's in-scope pool rows.
+   The two out-of-scope pool rows are not translated.
+5. **Selection and the cap.** Every in-scope row goes in. Out-of-scope rows fill the set up to
+   half of it, taken in turn from the forums, the papers and the datasets; the rest are dropped.
+   The cap is 1/2 (M17: 1/3) so that the guards meet requests they must leave alone.
+
+**The set:** 34 items, 30 in English and 4 in French. At selection, 17 were in scope and 17 out.
+The plan asked for about 40, at least 28 in English (the OTel arm is English only). The ORION
+top-up kept in reserve for a short English set was not needed.
+
+**In scope at selection is not understood.** Only 2 of the 17 in-scope items are labelled
+`understood: true`: m18-03 (a priority for real-time traffic) and m18-11 (100 kb/s with low
+latency). Most forum requests name an application (VoIP, a game, a browser) instead of a rule-4
+slice word (rule 8), or ask per host or per application (rule 13). Most ORION rows add a device
+count (rule 10) or an uplink rate (rule 9). This shapes the reading: a guard can lose a right
+reply only on an `understood: true` label, so the "no right reply lost" half of A′ rests on
+m18-03 alone (m18-11 is contested). The regression on recorded replies
+(`docs/learn/data/M18-regression.csv`) is where that half is tested at scale: 70 + 65 understood
+replies on M08b tune and held-out, none changed.
+
+**Licences.** As M17. Stack Exchange rows are under CC BY-SA (2.5, 3.0 or 4.0, given per row) and
+name their author and link. `m18_sources.jsonl`, `m18_general.jsonl` and the tables that copy
+their text (`docs/learn/data/M18-items.csv`, `M18-regression.csv`) are shared under the same
+CC BY-SA terms for those rows. The arXiv rows are short cited quotations under each paper's
+licence: CC BY 4.0, CC BY-NC-ND 4.0, or arXiv's non-exclusive licence. Contract-based is
+Apache-2.0. ORION and Lumi state no licence, so only short cited quotations are used.
+
+## Labels
+
+Two Claude subagents labelled the 34 texts blind, from rules 1–16 only (no sources, no scope at
+selection, no guard code). They agreed on 33. On m18-31, a per-device downlink rate for robots,
+one gave URLLC 60 Mb/s and 3 ms, the other `understood: false` (rule 13). A third labeller, given
+the same rules, chose `understood: false`, and the majority label was kept. Two more subagents
+then checked the final labels against rules 1–16: neither found a wrong label. Both found that
+the rules allow a second label for m18-11 ("my flow 1" is one flow, close to rule 13's one host
+or application) and m18-31 (rule 13's exception, "unless the application is a rule-4 slice word":
+"robotiques"). These two are marked `contested`. A silent wrong on them is reported on its own
+line and not counted in the registered reading. One checker also raised m18-03 ("real tim",
+"close to real time") as borderline but closed off by rule 8, so it is not contested. No
+label was changed. The label-consistency check (guards against labels) was not run on this set
+before scoring, so no guard/label conflict was known in advance. Souhail can veto any label when
+reviewing the freeze commit.

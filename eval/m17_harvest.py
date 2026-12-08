@@ -90,13 +90,14 @@ TRANSLATE_PROMPT = ("Translate this network operator's request into French, the 
                     "type it. Keep every number and unit exactly as written. Reply with the French text only.")
 
 
-def raw_path(site: str, query: str) -> Path:
-    return HARVEST / f"{site}__{query.replace(' ', '_')}.json"
+def raw_path(site: str, query: str, root: Path = HARVEST) -> Path:
+    return root / f"{site}__{query.replace(' ', '_')}.json"
 
 
-def fetch(site: str, query: str) -> dict:
-    """One query's reply, from disk if it was fetched before (the harvest can be replayed without the network)."""
-    path = raw_path(site, query)
+def fetch(site: str, query: str, root: Path = HARVEST) -> dict:
+    """One query's reply, from disk if it was fetched before (the harvest can be replayed without the network).
+    `root`: where the raw replies are kept (M18 keeps its own, eval/m18_harvest.py)."""
+    path = raw_path(site, query, root)
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
     params = urllib.parse.urlencode({"order": "desc", "sort": "relevance", "q": query, "site": site,
@@ -157,12 +158,14 @@ def candidates(replies: list[tuple[str, str, dict]], seen: set | None = None) ->
     return out
 
 
-def harvest() -> list[dict]:
-    rows, seen = [], set()
-    for number, queries in enumerate(ROUNDS, 1):
-        replies = [(site, query, fetch(site, query)) for site, query in queries]
+def harvest(rounds: tuple = ROUNDS, root: Path = HARVEST, seen: set | None = None) -> list[dict]:
+    """Every round's candidates, written to `root`/candidates.jsonl. `seen`: questions to skip (M18 skips M17's)."""
+    rows, seen = [], set(seen or ())
+    for number, queries in enumerate(rounds, 1):
+        replies = [(site, query, fetch(site, query, root)) for site, query in queries]
         rows += [dict(r, round=number) for r in candidates(replies, seen)]
-    CANDIDATES.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    (root / "candidates.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
+                                           encoding="utf-8")
     return rows
 
 
@@ -179,11 +182,15 @@ def dataset_rows(name: str, text: str) -> list[str]:
     return [re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", e) for e in qos]
 
 
-def draw_datasets(sizes: dict[str, int]) -> dict[str, list[int]]:
+def draw_datasets(sizes: dict[str, int], seed: int = DATASET_SEED, counts: dict[str, int] | None = None,
+                  exclude: dict[str, set[int]] | None = None) -> dict[str, list[int]]:
     """Which rows of each dataset are drawn (indices into dataset_rows), one seeded draw for all three, so the
-    picks are fixed before any row is read."""
-    rng = random.Random(DATASET_SEED)
-    return {name: rng.sample(range(sizes[name]), DATASETS[name][2]) for name in DATASETS}
+    picks are fixed before any row is read. M18 passes its own seed and counts, and the rows M17 drew as `exclude`."""
+    rng = random.Random(seed)
+    counts = counts or {name: DATASETS[name][2] for name in DATASETS}
+    exclude = exclude or {}
+    return {name: rng.sample([i for i in range(sizes[name]) if i not in exclude.get(name, set())], counts[name])
+            for name in DATASETS}
 
 
 def prompt_id() -> str:

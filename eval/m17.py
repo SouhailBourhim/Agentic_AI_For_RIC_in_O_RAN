@@ -233,19 +233,21 @@ def check_item(item: dict, sources: dict[str, dict]) -> list[str]:
     return problems
 
 
-def check_set(items: list[dict], sources: dict[str, dict]) -> list[str]:
-    """The blind set as a whole: every item checked, ids unique, the quotas and the out-of-scope cap kept."""
+def check_set(items: list[dict], sources: dict[str, dict], max_out: float = MAX_OUT_OF_SCOPE,
+              quotas: dict[str, tuple] = EN_QUOTAS) -> list[str]:
+    """The blind set as a whole: every item checked, ids unique, the quotas and the out-of-scope cap kept.
+    M18's set passes its own cap and quotas (eval/m18.py)."""
     problems = check_sources(sources)
     for item in items:
         problems += check_item(item, sources)
     ids = [i["id"] for i in items]
     problems += [f"{i}: id used twice" for i in sorted({i for i in ids if ids.count(i) > 1})]
     out = sum(i.get("scope_at_selection") == "out" for i in items)
-    if items and out / len(items) > MAX_OUT_OF_SCOPE:
-        problems.append(f"{out} of {len(items)} items were out of scope at selection (cap {MAX_OUT_OF_SCOPE:.0%})")
+    if items and out / len(items) > max_out:
+        problems.append(f"{out} of {len(items)} items were out of scope at selection (cap {max_out:.0%})")
     en = [root_of(sources[i["source_id"]], sources)["source_type"] for i in items
           if i["lang"] == "en" and i.get("source_id") in sources]
-    for group, (least, most) in EN_QUOTAS.items():
+    for group, (least, most) in quotas.items():
         n = sum(t in group.split("+") for t in en)
         if n < least or (most is not None and n > most):
             problems.append(f"EN items from {group}: {n}, quota {least}-{most if most is not None else 'any'}")
@@ -446,12 +448,13 @@ def majority(kinds: list[str]) -> str:
 # ---------------------------------------------------------------- part B: the paraphrase replay
 
 
-def wording_study(wording: str) -> str:
-    return f"m17_{wording}"
+def wording_study(wording: str, prefix: str = "m17") -> str:
+    return f"{prefix}_{wording}"
 
 
-def side_file(inst: Instance, wording: str) -> Path:
-    return work_of(inst, CONTROLLER, wording_study(wording), RESULTS) / "m17.json"
+def side_file(inst: Instance, wording: str, root: Path = RESULTS, prefix: str = "m17") -> Path:
+    """The run's own record next to its events. M18 replays the same instances under its own root and prefix."""
+    return work_of(inst, CONTROLLER, wording_study(wording, prefix), root) / f"{prefix}.json"
 
 
 def loop(limit: int | None = None) -> None:
@@ -566,7 +569,7 @@ def parse_summary(items: list[dict]) -> list[dict]:
     return out
 
 
-def run_rows() -> list[dict]:
+def run_rows(root: Path = RESULTS, prefix: str = "m17") -> list[dict]:
     """One row per run and intent, both wordings, measured as every simulator run is (eval.metrics)."""
     para = paraphrase_rows() if PARAPHRASES.exists() else []
     texts = {(r["instance"], r["index"]): r["text"] for r in para}
@@ -575,10 +578,10 @@ def run_rows() -> list[dict]:
     for inst in sample():
         for wording in WORDINGS:
             played = inst if wording == "template" else paraphrased(inst, texts) if texts else None
-            if played is None or not side_file(played, wording).exists():
+            side_path = side_file(played, wording, root, prefix) if played is not None else None
+            if side_path is None or not side_path.exists():
                 continue
-            work = side_file(played, wording).parent
-            side = json.loads((work / "m17.json").read_text())
+            work, side = side_path.parent, json.loads(side_path.read_text())
             measured, events = measure_run(work, played.scenario()), load_run(work)[1]
             for k, (intent, row) in enumerate(zip(played.intents, measured["intents"], strict=True)):
                 rows.append({"instance": inst.name, "family": inst.family, "wording": wording, "intent": k,
