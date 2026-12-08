@@ -1,0 +1,49 @@
+% §7.3 Les garde-fous de M18, dans leur ordre, avec les exemples du jeu neuf.
+% Source : agent/parser.py grounding (G2 :175, G3 :178, G1 :181, rien laissé :186), docs/learn/M18-guards.md §3 et §5.
+\documentclass[border=4pt]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm,
+    dec/.style={detbox, chamfered rectangle, chamfered rectangle xsep=2mm, text width=3.4cm, font=\footnotesize,
+                minimum height=0.8cm, inner sep=3pt},
+    stepbox/.style={detbox, text width=3.4cm, font=\footnotesize, minimum height=0.8cm, inner sep=3pt},
+    yes/.style={font=\scriptsize\itshape, text=ink, inner sep=1.5pt},
+    ex/.style={note, text width=8.3cm, anchor=west, font=\footnotesize, text=ink}]
+  \node[cbox, rounded rectangle, fill=white, font=\footnotesize] (t) at (4.45,0) {texte de l'opérateur};
+  \node[llmbox, text width=3.4cm, font=\footnotesize, inner sep=3pt] (llm) at (4.45,-1.1)
+    {\textbf{analyse par le LLM}\\prompt v2, réponse JSON};
+  \node[dec] (s) at (4.45,-2.4) {énonce-t-elle quelque chose ?};
+  \node[dec] (g2) at (4.45,-3.8) {\textbf{G2} un mot de voie montante ?};
+  \node[stepbox] (g3) at (4.45,-5.2) {\textbf{G3} une priorité sans mot de priorité est retirée};
+  \node[dec] (g1) at (4.45,-6.6) {\textbf{G1} chaque tranche utilisée est-elle nommée ?};
+  \node[dec] (n) at (4.45,-8.0) {reste-t-il un fait ?};
+  \node[cbox, fill=white, text width=3.4cm, font=\footnotesize, inner sep=3pt] (p) at (4.45,-9.2)
+    {plan $\to$ vérificateur $\to$ RL};
+  \node[cbox, fill=white, text width=1.55cm, minimum height=6.2cm, font=\footnotesize] (q) at (1.0,-5.2)
+    {\textbf{poser une question} à l'opé\-rateur ; rien n'est proposé};
+
+  \draw[arr] (t) -- (llm);
+  \draw[arr] (llm) -- (s);
+  \draw[arr] (s) -- node[yes, right] {oui} (g2);
+  \draw[arr] (g2) -- node[yes, right] {non} (g3);
+  \draw[arr] (g3) -- (g1);
+  \draw[arr] (g1) -- node[yes, right] {oui} (n);
+  \draw[arr] (n) -- node[yes, right] {oui} (p);
+  \foreach \d/\w in {s/non, g2/oui, g1/non, n/non}
+    \draw[arr] (\d.west) -- node[yes, above] {\w} (\d.west -| q.east);
+
+  % what each guard applies, and what it did on the fresh set (M18, first repeat)
+  \node[ex] at (7.2,-0.9) {\textbf{Pourquoi G3 avant G1.} Une priorité inventée sur une tranche que le texte ne
+    nomme pas est retirée, au lieu de demander \og quelle tranche ?\fg{} pour une priorité que personne n'a dite.};
+  \node[ex] at (7.2,-3.3) {\textbf{G2, le sens (règles 9 et 11).} \og uplink\fg{}, \og upstream\fg{}, \og upload\dots\fg{},
+    \og débit montant\fg{} : la cellule ne commande que la voie descendante, donc toute la réponse devient une question.};
+  \node[ex] at (7.2,-4.95) {\textbf{G3, la priorité (règle 2).} Racines \og priori-\fg{}, \og protect-\fg{}, \og protég-\fg{},
+    \og favo(u)r-\fg{}, \og favoris-\fg{} ; le reste de la réponse est gardé. \textit{\mbox{m18-29}} : la priorité URLLC inventée est
+    retirée, la latence de 2 ms reste.};
+  \node[ex] at (7.2,-6.95) {\textbf{G1, la tranche (règles 4, 5 et 8).} Un nom de tranche, ou un mot des listes
+    (\og video\fg{}, \og real time\fg{}, \og robots\fg{}\dots). \textit{\mbox{m18-27}} : eMBB $\geq$ 2500 Mb/s sans que le texte nomme eMBB ;
+    \textit{\mbox{m18-32}} : 4 ms sans URLLC nommée. Les deux deviennent une question.};
+  \node[ex] at (7.2,-8.75) {\textbf{Ce qu'aucun garde-fou ne voit (R11).} Une exigence sans champ (\textit{\mbox{m18-29}} :
+    50 appareils), un nombre oublié, un nombre mis sur la mauvaise tranche quand les deux sont nommées.};
+\end{tikzpicture}
+\end{document}

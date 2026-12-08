@@ -1,0 +1,36 @@
+% §2.1 O-RAN et ce que cette pile en réalise. Échelles de temps des boucles O-RAN : à confirmer avec la référence
+% O-RAN WG1 retenue pour le .bib avant la rédaction.
+\documentclass[border=4pt]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm,
+    tier/.style={cbox, fill=white, text width=6.2cm, minimum height=1.55cm, font=\footnotesize},
+    here/.style={text width=5.3cm, minimum height=1.55cm, font=\footnotesize},
+    itf/.style={font=\footnotesize\bfseries, text=ink, fill=white, inner sep=2pt},
+    map/.style={draw=muted, dotted, thick}]
+  \node[title] at (3.45,1.35) {O-RAN, l'architecture de référence};
+  \node[title] at (11.75,1.35) {Dans ce projet};
+
+  \node[tier] (smo) at (3.45,0)
+    {\textbf{SMO et Non-RT RIC}\\boucle de plus d'une seconde\\rApps, politiques envoyées par A1};
+  \node[tier] (ric) at (3.45,-2.6)
+    {\textbf{Near-RT RIC}\\boucle de 10 ms à 1 s\\xApps : lisent par E2, commandent par E2};
+  \node[tier] (e2n) at (3.45,-5.2)
+    {\textbf{Nœuds E2} : O-CU-CP, O-CU-UP, O-DU\\boucle temps réel, moins de 10 ms\\ordonnanceur MAC, quotas de PRB};
+  \draw[arr, <->] (smo) -- node[itf] {A1} (ric);
+  \draw[arr, <->] (ric) -- node[itf] {E2} (e2n);
+  \draw[arr, draw=muted, <->] (smo.west) -- ++(-0.35,0) |- node[itf, pos=0.25, text=muted] {O1} (e2n.west);
+
+  \node[plain, here] (h1) at (11.75,0)
+    {\textbf{Service LangGraph, vérificateur, console}\\
+     A1 \textbf{émulé} : une ligne \tool{a1\_policy}\\dans \tool{var/ric.db}, relue par la xApp RL};
+  \node[plain, here] (h2) at (11.75,-2.6)
+    {\textbf{FlexRIC v3.0.0}\\xApp KPM (E2SM-KPM, 1 s)\\xApp RL : une répartition par seconde};
+  \node[ranbox, here] (h3) at (11.75,-5.2)
+    {\textbf{OAI gNB v3.0.0}\\monolithique (sans F1), 3 nrUE en rfsim\\OAI CN5G ; 106 PRB, $\mu{=}1$, 3 tranches};
+  \foreach \a/\b in {smo/h1, ric/h2, e2n/h3} \draw[map] (\a.east) -- (\b.west);
+  \node[note, anchor=north, text width=14.6cm] at (7.2,-6.25) {À gauche, les trois niveaux d'O-RAN et leurs échelles de
+    temps. À droite, ce que la pile de ce projet met à chaque niveau. Il n'y a ni Non-RT RIC ni interface A1 réelle :
+    l'objectif passe par une table de la base partagée, et le rapport l'appelle une émulation. O1 n'est pas utilisée.};
+\end{tikzpicture}
+\end{document}

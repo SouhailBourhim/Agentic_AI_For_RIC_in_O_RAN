@@ -1,0 +1,55 @@
+% §7.8 et §13 Autour de l'exécutant : le moniteur (M11b′ r6) et l'état sûr (M11a). Schéma ; les seuils sont ceux du code :
+% rl/monitor.py M11B_PRIME_MEETS (5 s manquées sur 20, cibles énoncées, marge 0,15, jusqu'à la fin de l'intention),
+% rl/runner.py SAFE_KPI_AGE_S = 5, RESUME_AFTER_TICKS = 3, SAFE_SPLIT = répartition égale. Le moniteur rend la
+% répartition de la formule au pas même où il se déclenche (monitor.step) ; l'état sûr rend la main à la politique au
+% troisième pas propre lui-même (SafeState, rl/runner.py).
+\documentclass[border=4pt]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm, small/.style={font=\scriptsize\itshape, text=ink, inner sep=1.5pt},
+                    lane/.style={font=\footnotesize, text=ink, anchor=east, align=right}]
+  \def\w{0.32}  % one second
+  % ---------------------------------------------------------------- (a) the runtime monitor
+  \node[title, anchor=west] at (-2.9,1.0) {(a) Le moniteur : la formule reprend une cible énoncée que le RL manque};
+  \node[lane] at (-0.15,0.2) {cible énoncée\\atteinte ?};
+  % seconds 0..39: 1 = missed
+  \foreach \t/\m in {0/0,1/0,2/0,3/0,4/0,5/0,6/0,7/1,8/0,9/0,10/1,11/0,12/0,13/1,14/0,15/0,16/1,17/0,18/0,19/1,
+                     20/0,21/0,22/0,23/0,24/0,25/0,26/0,27/0,28/0,29/0,30/0,31/0,32/0,33/0,34/0,35/0,36/0,37/0,38/0,39/0} {
+    \ifnum\m=1 \def\col{silent!70}\else\def\col{det!25}\fi
+    \draw[white, fill=\col] ({\w*\t},0) rectangle ({\w*(\t+1)},0.42);
+  }
+  \draw[decorate, decoration={brace, amplitude=3pt}, ink] (0,0.5) -- ({\w*20},0.5)
+    node[midway, above=3pt, small] {les 20 dernières secondes : 5 manquées};
+  \draw[muted, dashed, thick] ({\w*19},-1.05) -- ({\w*19},0.95);
+  \node[lane] at (-0.15,-0.6) {exécutant};
+  \draw[rl, fill=rl!20] (0,-0.8) rectangle ({\w*19},-0.4);
+  \node[font=\scriptsize, text=ink] at ({\w*9.5},-0.6) {politique RL};
+  \draw[det, fill=det!20] ({\w*19},-0.8) rectangle ({\w*40},-0.4);
+  \node[font=\scriptsize, text=ink] at ({\w*29.5},-0.6) {formule (\tool{formula\_est}) jusqu'à la fin de l'intention};
+  \node[note, anchor=north west, text width=15.4cm] at (-2.9,-1.15) {La formule tourne en parallèle à chaque seconde.
+    Le moniteur ne regarde que les cibles que l'opérateur a dites, et ne passe la main que si la répartition de la
+    formule tiendrait la cible (marge de 0,15 sur le besoin estimé). Une fausse alerte confie l'intention à
+    l'exécutant qui faisait mieux en développement : elle coûte peu.};
+
+  % ---------------------------------------------------------------- (b) the safe state
+  \begin{scope}[yshift=-3.6cm]
+  \node[title, anchor=west] at (-2.9,1.0) {(b) L'état sûr : sans KPI frais, une répartition égale tout de suite};
+  \node[lane] at (-0.15,0.2) {rapports KPM};
+  \foreach \t in {0,...,9,17,18,...,39} \fill[ink] ({\w*\t+0.12},0.02) rectangle ({\w*\t+0.22},0.4);
+  \draw[decorate, decoration={brace, amplitude=3pt}, ink] ({\w*10},0.5) -- ({\w*15},0.5)
+    node[midway, above=3pt, small] {5 s sans rapport};
+  \node[lane] at (-0.15,-0.6) {décision};
+  \draw[rl, fill=rl!20] (0,-0.8) rectangle ({\w*15},-0.4);
+  \node[font=\scriptsize, text=ink] at ({\w*7.5},-0.6) {politique RL};
+  \draw[ink, fill=gray!25] ({\w*15},-0.8) rectangle ({\w*19},-0.4);
+  \node[font=\scriptsize, text=ink, align=center] at ({\w*17},-0.6) {égale};
+  \draw[rl, fill=rl!20] ({\w*19},-0.8) rectangle ({\w*40},-0.4);
+  \node[font=\scriptsize, text=ink] at ({\w*29.5},-0.6) {politique RL};
+  \draw[decorate, decoration={brace, amplitude=3pt, mirror}, ink] ({\w*17},-0.9) -- ({\w*20},-0.9)
+    node[midway, below=3pt, small] {3 pas propres de suite};
+  \node[note, anchor=north west, text width=15.4cm] at (-2.9,-1.45) {Même chose si l'actionneur est tombé (la xApp de
+    contrôle est morte) ou si le backend ou la politique lève une erreur. L'état est écrit dans la base, montré par
+    \tool{get\_status} et Prometheus. Sur le simulateur, il ne se déclenche jamais.};
+  \end{scope}
+\end{tikzpicture}
+\end{document}

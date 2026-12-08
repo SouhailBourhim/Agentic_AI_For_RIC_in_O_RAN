@@ -1,0 +1,51 @@
+% §3.3 L'entrée de la politique : 22 valeurs, puis 25, 28 et 34. Source : sim/env.py (build_observation,
+% OBS_SIZE*, LoadHistory, applied_features, EfficiencyTracker), docs/learn/M16-champion-learners.md (v18 : 28 entrées).
+\documentclass[border=4pt]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm, small/.style={font=\scriptsize, text=ink, inner sep=1pt}]
+  \def\w{0.42}
+  % one cell per value: (first index, last index, fill)
+  \foreach \i in {1,...,5}   \draw[ink, fill=embb!30]  ({\w*(\i-1)},0) rectangle ({\w*\i},0.55);
+  \foreach \i in {6,...,10}  \draw[ink, fill=urllc!30] ({\w*(\i-1)},0) rectangle ({\w*\i},0.55);
+  \foreach \i in {11,...,15} \draw[ink, fill=be!30]    ({\w*(\i-1)},0) rectangle ({\w*\i},0.55);
+  \foreach \i in {16,...,22} \draw[ink, fill=yellow!30]   ({\w*(\i-1)},0) rectangle ({\w*\i},0.55);
+  \foreach \i in {23,...,25} \draw[ink, fill=gray!30]  ({\w*(\i-1)},0) rectangle ({\w*\i},0.55);
+  \foreach \i in {26,...,28} \draw[ink, fill=gray!15]  ({\w*(\i-1)},0) rectangle ({\w*\i},0.55);
+  \foreach \i in {29,...,34} \draw[ink, fill=gray!5]   ({\w*(\i-1)},0) rectangle ({\w*\i},0.55);
+  % labels inside the KPI and objective cells
+  \foreach \i/\t in {1/{$\lambda$},2/{$d$},3/{$\ell$},4/{$p$},5/{$u$},6/{$\lambda$},7/{$d$},8/{$\ell$},9/{$p$},10/{$u$},
+                     11/{$\lambda$},12/{$d$},13/{$\ell$},14/{$p$},15/{$u$},16/{$w$},17/{$w$},18/{$w$},
+                     19/{$\theta$},20/{$\theta$},21/{$\theta$},22/{$L$}}
+    \node[small] at ({\w*(\i-0.5)},0.275) {\t};
+
+  % group titles above
+  \foreach \a/\b/\t in {1/5/eMBB, 6/10/URLLC, 11/15/best effort, 16/22/objectif $g$ (7), 23/25/crête 30 s,
+                        26/28/répart., 29/34/efficacité par PRB}
+    \draw[decorate, decoration={brace, amplitude=3pt}, ink] ({\w*(\a-1)},0.65) -- ({\w*\b},0.65)
+      node[midway, above=3pt, small, align=center] {\t};
+  \node[note, anchor=south west, text width=15.0cm] at (0,1.35) {Par tranche, 5 KPI vus avec retard (2 s sur la plateforme) :
+    charge $\lambda/C$, débit $d/C$, latence $\ell/100$ ms, part de PRB $p$, usage des PRB $u$. L'objectif :
+    poids $w$, cibles $\theta/C$, borne $L/100$ ms (0 sans borne). Toute valeur est écrêtée dans $[0, 10]$.};
+
+  % how the input grew: each policy reads a prefix
+  \foreach \n/\depth/\t in {22/0.4/{22 valeurs (M02 à M09b) : champion v7 (TD3)},
+                            25/0.85/{25 : + la charge de crête des 30 dernières secondes (M09c)},
+                            28/1.3/{28 : + la répartition appliquée au pas précédent (M09h) ; champion v18 (TQC)},
+                            34/1.75/{34 : + l'efficacité des PRB, mesurée / déclarée, dernière et moyenne (M10)}} {
+    \draw[ink, thick] (0,-\depth) -- ({\w*\n},-\depth);
+    \draw[ink, thick] (0,-\depth+0.08) -- (0,-\depth-0.08);
+    \draw[ink, thick] ({\w*\n},-\depth+0.08) -- ({\w*\n},-\depth-0.08);
+    \node[small, anchor=south west] at (0.1,-\depth) {\t};
+  }
+
+  % to the actor
+  \node[rlbox, text width=3.2cm, font=\footnotesize] (actor) at (3.4,-2.95) {\textbf{acteur}\\réseau $[256, 256]$};
+  \node[cbox, fill=white, text width=3.0cm, font=\footnotesize] (out) at (8.6,-2.95)
+    {$a \in [0,1]^3$\\une valeur par tranche};
+  \draw[arr] (3.4,-1.85) -- (actor);
+  \draw[arr] (actor) -- (out);
+  \node[note, anchor=west, text width=4.3cm] at (10.6,-2.95) {puis normalisée, lissée et bornée par le
+    plancher avant d'être appliquée (figure suivante)};
+\end{tikzpicture}
+\end{document}

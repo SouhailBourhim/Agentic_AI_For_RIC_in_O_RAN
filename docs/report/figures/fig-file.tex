@@ -1,0 +1,38 @@
+% §5.1 Le modèle de file fluide d'une tranche, un pas d'une seconde. Source : sim/cell.py (step_slice,
+% slice_latency_ms, CellConfig : max_backlog_mb 50, max_utilisation 0,95, bases 10 / 2 / 20 ms, delay_model : ce sont
+% les valeurs de la cellule M01) et eval/sim_profiles.py (testbed_cell : la cellule calibrée de M09a, valeurs mesurées).
+\documentclass[border=4pt]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm, small/.style={font=\footnotesize, text=ink, inner sep=1.5pt}]
+  % arrivals
+  \draw[arr] (0,0) -- node[small, above] {arrivées} node[small, below] {$A = \lambda_s\,\Delta t$} (2.6,0);
+  % the queue: an open box with the backlog in it
+  \draw[ink, thick] (2.7,0.55) -- (6.2,0.55) -- (6.2,-0.55) -- (2.7,-0.55);
+  \fill[urllc!35] (4.4,0.5) rectangle (6.15,-0.5);
+  \foreach \x in {4.6,4.95,...,6.0} \draw[white, thick] (\x,0.5) -- (\x,-0.5);
+  \node[small, align=center] at (3.5,0) {file\\$B$};
+  \draw[decorate, decoration={brace, amplitude=3pt}, ink] (2.7,0.65) -- (6.2,0.65)
+    node[midway, above=3pt, small] {au plus $B_{\max}$ par tranche};
+  \draw[arr] (5.3,-0.55) -- (5.3,-1.3) node[below, small] {au-delà : perdu};
+  % the server
+  \node[draw=ink, thick, circle, minimum size=1.5cm, fill=white, align=center, font=\footnotesize] (srv) at (7.7,0)
+    {$c_s$};
+  \node[small, below=2pt, align=center] at (srv.south) {capacité\\$c_s = \text{part}_s \cdot C \cdot \eta_s$};
+  \draw[arr] (6.2,0) -- (srv);
+  \draw[arr] (srv) -- node[small, above] {servi} node[small, below] {$S = \min(B + A,\ c_s\,\Delta t)$} (12.3,0);
+  \node[small, anchor=west] at (12.4,0) {débit $= S / \Delta t$};
+
+  % the equations of one step
+  \node[note, anchor=north west, text width=15.4cm, font=\footnotesize, text=ink] at (0,-1.95) {
+    \textbf{File après le pas :} $B' = \min(B + A - S,\ B_{\max})$ \qquad
+    \textbf{Usage des PRB :} $u = S / (c_s\,\Delta t)$\\[3pt]
+    \textbf{Latence :} $\ell = \dfrac{\ell_{0,s}}{1-\rho} + 1000\,\dfrac{B'}{c_s}$ \ ms, \quad
+      $\rho = \min(\lambda_s / c_s,\ 0{,}95)$, \quad $\ell_{0,s}$ : la latence de base de la tranche\\[3pt]
+    Le premier terme est le temps de séjour M/M/1 ; le second, le temps de vider ce qui reste en file.
+    Cellule M01 (valeurs par défaut de \tool{CellConfig}) : $B_{\max} = 50$ Mb, $\ell_{0,s}$ = 10, 2 et 20 ms.
+    Cellule calibrée de M09a, celle de v18 et des bancs : $B_{\max}$ et $\ell_{0,s}$ mesurés sur la plateforme, et le
+    modèle \og plat\fg{}, qui garde $\ell_{0,s}$ seul jusqu'à saturation.
+    $\eta_s = 1$ sur la cellule calibrée ; sur la cellule variable de M10a, il suit le canal de l'UE de la tranche.};
+\end{tikzpicture}
+\end{document}

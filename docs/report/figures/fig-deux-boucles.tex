@@ -1,0 +1,70 @@
+% §1 L'idée en une figure : deux boucles, deux échelles de temps, un seul chemin
+% de la lente vers la rapide (a1_policy). Schéma : les durées du LLM
+% et de la confirmation sont indicatives ; observe 20 s (agent/tools.py observe_s), une décision par seconde (sim/cell.py dt_s)
+% et le lissage alpha = 0,10 (rl/runner.py SERVED_SMOOTHING_ALPHA) sont ceux du code.
+\documentclass[border=4pt]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm, small/.style={font=\scriptsize\itshape, text=ink, inner sep=1.5pt},
+                    blk/.style={line width=0.8pt, rounded corners=1pt}]
+  % time scale: t seconds at x = 2.8 + 0.28 t, 45 s shown
+  \def\tx#1{(2.8+0.28*(#1))}
+  \def\tin{12}       % the objective is in force
+  % lane titles
+  \node[title, anchor=west, align=left] at (0,0) {Boucle lente\\[-1pt]\footnotesize\mdseries LLM, vérificateur};
+  \node[title, anchor=west, align=left] at (0,-1.75) {Boucle rapide\\[-1pt]\footnotesize\mdseries xApp RL};
+  \node[title, anchor=west, align=left] at (0,-3.6) {Répartition\\[-1pt]\footnotesize\mdseries des 106 PRB};
+
+  % slow loop
+  \fill[ink] ({\tx{1.3}},0.12) -- ({\tx{1.3}-0.1},0.3) -- ({\tx{1.3}+0.1},0.3) -- cycle;
+  \node[small, left] at ({\tx{1.3}-0.1},0.21) {texte};
+  \draw[blk, llm, fill=llm!8] ({\tx{2}},-0.3) rectangle ({\tx{8}},0.3);
+  \node[font=\scriptsize, text=ink] at ({\tx{5}},0) {LLM};
+  \node[small, above] at ({\tx{5}},0.3) {analyse, garde-fous, plan};
+  \draw[blk, det, fill=det!8] ({\tx{8}},-0.3) rectangle ({\tx{8.7}},0.3);
+  \draw[blk, det, fill=det!8] ({\tx{8.7}},-0.3) rectangle ({\tx{\tin}},0.3);
+  \node[small, below, align=center] at ({\tx{8.5}},-0.3) {vérificateur,\\confirmation};
+  \draw[blk, ink] ({\tx{\tin}},-0.3) rectangle ({\tx{\tin+20}},0.3);
+  \node[font=\scriptsize, text=ink] at ({\tx{\tin+10}},0) {observation, 20 s};
+  \draw[blk, det, fill=det!8] ({\tx{\tin+20}},-0.3) rectangle ({\tx{\tin+22}},0.3);
+  \node[small, below, align=center] at ({\tx{\tin+21}},-0.3) {bilan : terminé,\\ou une révision};
+
+  % the only link between the loops
+  \draw[muted, dashed, thick] ({\tx{\tin}},0.75) -- ({\tx{\tin}},-4.55);
+  \node[small, above] at ({\tx{\tin}},0.75) {\tool{a1\_policy} : l'objectif entre en vigueur};
+
+  % fast loop: one decision per second
+  \foreach \t in {0,...,44} \fill[rl] ({\tx{\t}+0.08},-1.95) rectangle ({\tx{\t}+0.19},-1.5);
+  \node[small, anchor=west] at ({\tx{0}},-2.25) {objectif précédent};
+  \node[small, anchor=west] at ({\tx{\tin}+0.1},-2.25) {nouvel objectif};
+  \draw[decorate, decoration={brace, amplitude=2pt, mirror}, ink] ({\tx{30}+0.08},-2.05) -- ({\tx{31}+0.08},-2.05)
+    node[midway, below=2pt, font=\scriptsize] {1 s};
+
+  % PRB split: constant before; after, the filter moves 10 % of the remaining gap each second
+  \begin{scope}[yshift=-4.3cm, y=1.4cm]
+    \def\e{0.50} \def\u{0.20} \def\E{0.38} \def\U{0.45}
+    \fill[embb!45] ({\tx{0}},0) rectangle ({\tx{\tin}},\e);
+    \fill[embb!45] ({\tx{\tin}},0) -- plot[domain=\tin:45, samples=50] ({\tx{\x}},{\E+(\e-\E)*0.9^(\x-\tin)})
+      -- ({\tx{45}},0) -- cycle;
+    \fill[urllc!55] ({\tx{0}},\e) rectangle ({\tx{\tin}},\e+\u);
+    \fill[urllc!55] plot[domain=\tin:45, samples=50] ({\tx{\x}},{\E+(\e-\E)*0.9^(\x-\tin)})
+      -- plot[domain=45:\tin, samples=50] ({\tx{\x}},{\E+\U+(\e+\u-\E-\U)*0.9^(\x-\tin)}) -- cycle;
+    \fill[be!45] ({\tx{0}},\e+\u) rectangle ({\tx{\tin}},1);
+    \fill[be!45] plot[domain=\tin:45, samples=50] ({\tx{\x}},{\E+\U+(\e+\u-\E-\U)*0.9^(\x-\tin)})
+      -- ({\tx{45}},1) -- ({\tx{\tin}},1) -- cycle;
+    \draw[ink, thin] ({\tx{0}},0) rectangle ({\tx{45}},1);
+    \node[font=\scriptsize, text=ink] at ({\tx{5}},0.25) {eMBB};
+    \node[font=\scriptsize, text=ink] at ({\tx{5}},0.6) {URLLC};
+    \node[font=\scriptsize, text=ink] at ({\tx{5}},0.85) {best effort};
+    \draw[ink, dashed] ({\tx{\tin+22}},0) -- ({\tx{\tin+22}},1);
+    \node[small, align=left, anchor=west] at ({\tx{\tin+22}},0.45) {$\alpha = 0{,}10$ : 90 \% du\\chemin en $\approx$ 22 s};
+  \end{scope}
+
+  % time axis
+  \draw[arr, thin] ({\tx{0}},-4.75) -- ({\tx{45.5}},-4.75) node[above left, font=\scriptsize] {temps};
+  \node[note, anchor=north west, text width=15.2cm] at (0,-4.95) {Le RL décide chaque seconde avec l'objectif en
+    vigueur et ne s'arrête jamais pour attendre le LLM (invariant 5). Le seul chemin de la boucle lente vers la boucle rapide est
+    la ligne de \tool{a1\_policy}, écrite après le vérificateur et la confirmation (la lente lit les KPI de la rapide). Durées du LLM et de la confirmation
+    indicatives ; répartitions illustratives ; $0{,}9^{22} \approx 0{,}1$.};
+\end{tikzpicture}
+\end{document}

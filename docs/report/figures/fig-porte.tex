@@ -1,0 +1,33 @@
+% §6.7 La porte de promotion : du registre au champion servi. Source : mlops/registry.py (docstring, gate, promote,
+% rollback). Les numéros sont ceux du module.
+\documentclass[border=4pt]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm, ck/.style={detbox, text width=2.05cm, font=\footnotesize, minimum height=1.9cm},
+                    small/.style={font=\scriptsize\itshape, text=ink, inner sep=1.5pt}]
+  \node[cbox, fill=white, text width=1.7cm, font=\footnotesize, minimum height=1.9cm] (reg) at (0.95,0)
+    {\textbf{registre}\\MLflow : toutes les versions};
+  \node[ck] (c0) at (3.35,0) {\textbf{0} entraînée avec le plancher déployé (5 \%)};
+  \node[ck] (c1) at (5.85,0) {\textbf{1} test d'objectif réservé : réussi};
+  \node[ck] (c2) at (8.35,0) {\textbf{2} sa recette réussit sur toutes les graines};
+  \node[ck] (c4) at (10.85,0) {\textbf{4} ce test est celui de la cellule calibrée};
+  \node[ck] (c5) at (13.35,0) {\textbf{5} banc de dév. : LLM + RL bat le champion};
+  \foreach \a/\b in {reg/c0, c0/c1, c1/c2, c2/c4, c4/c5} \draw[arr] (\a) -- (\b);
+
+  \node[detbox, text width=4.0cm, font=\footnotesize] (c3) at (12.35,-2.6)
+    {\textbf{3} règle de déploiement, fixée avant tout résultat : la meilleure T1b de validation, puis la
+     meilleure récompense};
+  \node[cbox, rounded rectangle, fill=rl!8, draw=rl, line width=0.8pt, font=\footnotesize, align=center] (ch) at (7.6,-2.6)
+    {alias \textbf{champion}\\la version servie};
+  \draw[arr] (c5.south) -- (c5.south |- c3.north);
+  \draw[arr] (c3) -- (ch);
+  \node[note, anchor=north west, text width=5.0cm] at (0,-1.55) {Une version qui échoue à un contrôle n'est pas
+    promue ; la porte imprime pourquoi et le champion ne change pas. Les preuves sont lues dans les exécutions
+    MLflow, jamais saisies à la main.};
+  \draw[feedback] (ch.south) -- ++(0,-0.55) node[small, anchor=west] {retour arrière : l'alias revient à la version
+    précédente};
+  \node[note, anchor=north west, text width=15.0cm] at (0,-4.15) {Exemple (M16) : la version 18 (TQC) passe les
+    six contrôles et remplace la version 7 (TD3) ; la version 7 reste enregistrée et peut être resservie par le
+    retour arrière.};
+\end{tikzpicture}
+\end{document}

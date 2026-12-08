@@ -1,0 +1,6 @@
+# latexmk's intermediate files (the PDFs are kept: the report includes them)
+*.fdb_latexmk
+*.fls
+*.synctex.gz
+# PNG previews are rebuilt by build.sh and eval/plot_report.py; the report includes the PDFs
+*.png

@@ -1,0 +1,95 @@
+% §4.1 Architecture réalisée (état v1.1.0). Source : docs/img/architecture.svg, THREAT_MODEL.md §3, M11a, M11b, M18.
+\documentclass[border=4pt]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm, small/.style={font=\scriptsize\itshape, inner sep=1.5pt, text=ink},
+                    llmbox/.append style={minimum height=1.25cm}, detbox/.append style={minimum height=1.25cm},
+                    rlbox/.append style={minimum height=1.25cm}, ranbox/.append style={minimum height=1.25cm}]
+  % ---------------------------------------------------------------- zones, one row per layer
+  \draw[zone] (1.95,1.2) rectangle (12.55,-1.0);
+  \node[zlbl] at (2.0,1.18) {Interface : Hermes, dans un conteneur sur un réseau interne};
+  \draw[zone] (1.95,-1.25) rectangle (12.55,-3.45);
+  \node[zlbl] at (2.0,-1.27) {Langage : graphe LangGraph, le LLM propose};
+  \draw[zone] (1.95,-3.7) rectangle (12.55,-5.9);
+  \node[zlbl, anchor=north east] at (12.5,-3.72) {Sûreté : du code vérifie, l'opérateur confirme};
+  \draw[zone] (1.95,-6.15) rectangle (12.55,-8.35);
+  \node[zlbl] at (2.0,-6.17) {Contrôle : le RL agit chaque seconde, sans attendre le LLM};
+  \draw[zone] (1.95,-8.6) rectangle (12.55,-10.8);
+  \node[zlbl] at (2.0,-8.62) {Radio : une seule interface \tool{Backend}};
+
+  % ---------------------------------------------------------------- operator
+  \node[cbox, rounded rectangle, fill=white, minimum height=1cm] (op) at (0.85,-2.5) {\textbf{Opérateur}};
+
+  % ---------------------------------------------------------------- row 0, left to right
+  \node[llmbox, text width=2.5cm] (he) at (4.1,-0.05)
+    {\textbf{Hermes}\\\footnotesize chat, client MCP};
+  \node[detbox, text width=4.1cm] (gw) at (9.4,-0.05)
+    {\textbf{Passerelle MCP}, 3 outils\\\scriptsize\tool{submit\_intent}, \tool{get\_kpis},\\\tool{get\_status}};
+
+  % ---------------------------------------------------------------- row 1, right to left
+  \node[detbox, text width=2.1cm] (ob) at (11.275,-2.5)
+    {\textbf{Observe,}\\\textbf{reflect}\\\footnotesize code (M18)};
+  \node[llmbox, text width=1.9cm] (pa) at (8.555,-2.5)
+    {\textbf{Analyse}\\\footnotesize texte $\to$ faits};
+  \node[detbox, text width=2.0cm] (gf) at (5.855,-2.5)
+    {\textbf{Garde-fous}\\\footnotesize faits $\leftrightarrow$ texte\\(M18)};
+  \node[llmbox, text width=1.9cm] (pl) at (3.155,-2.5)
+    {\textbf{Plan}\\\footnotesize faits $\to$\\objectif};
+
+  % ---------------------------------------------------------------- row 2, left to right
+  \node[detbox, text width=2.3cm] (vf) at (3.4,-4.95)
+    {\textbf{Vérificateur}\\\footnotesize 8 contrôles ;\\refus motivé};
+  \node[detbox, text width=2.4cm] (cs) at (7.2,-4.95)
+    {\textbf{Console}\\\footnotesize confirmation\\sous 120 s (démo)};
+  \node[detbox, text width=2.5cm] (a1) at (11.0,-4.95)
+    {\textbf{\tool{a1\_policy}}\\\footnotesize objectifs datés\\(A1 émulé)};
+
+  % ---------------------------------------------------------------- row 3, right to left
+  \node[rlbox, text width=2.7cm] (rl) at (10.85,-7.4)
+    {\textbf{xApp RL}\\\footnotesize TQC v18, conditionnée\\lissée, plancher 5 \%};
+  \node[detbox, text width=2.5cm] (mo) at (6.9,-7.4)
+    {\textbf{Moniteur}\\\footnotesize la formule reprend\\une cible manquée};
+  \node[detbox, text width=2.4cm] (ss) at (3.4,-7.4)
+    {\textbf{État sûr}\\\footnotesize répartition égale\\sur panne};
+
+  % ---------------------------------------------------------------- row 4
+  \node[ranbox, text width=9.9cm] (ran) at (7.25,-9.85)
+    {\textbf{Simulateur} (1 cellule, 3 tranches) \quad ou \quad \textbf{OAI gNB + nrUE + CN5G, FlexRIC}\\
+     \footnotesize la même pile au-dessus ; seule l'implémentation de \tool{Backend} change};
+
+  % ---------------------------------------------------------------- right column: shared state
+  \node[cbox, fill=white, text width=2.0cm, minimum height=6.4cm] (db) at (14.0,-4.95)
+    {\textbf{Base partagée}\\\tool{var/ric.db}\\[0.6em]\footnotesize table \tool{kpi}\\table \tool{a1\_policy}\\
+     table \tool{intents}\\[0.4em]journal JSONL\\[1em]{\scriptsize\itshape lue par}\\{\scriptsize\itshape l'exportateur}\\{\scriptsize\itshape Prometheus}};
+  \node[detbox, text width=2.0cm] (kp) at (14.0,-9.85)
+    {\textbf{xApp KPM}\\\footnotesize E2SM-KPM,\\chaque seconde};
+
+  % ---------------------------------------------------------------- the request, from text to PRB
+  \draw[arr] (op.north) |- node[lbl, pos=0.75, above] {intention} (he.west);
+  \draw[arr] (he) -- node[lbl, above] {MCP} (gw);
+  \draw[arr] (9.0,0 |- gw.south) -- node[lbl, right, pos=0.72] {HTTP} (9.0,0 |- pa.north);
+  \draw[arr] (pa) -- (gf);
+  \draw[arr] (gf) -- (pl);
+  \draw[arr] (pl.south) -- node[lbl, right, pos=0.72] {objectif proposé} (pl.south |- vf.north);
+  \draw[arr] (vf) -- node[small, above] {accepté} (cs);
+  \draw[arr] (cs) -- node[small, above] {confirmé} (a1);
+  \draw[arr] (a1.south) -- node[lbl, right, pos=0.72] {en vigueur} (a1.south |- rl.north);
+  \draw[arr] (rl.south) -- node[lbl, right, pos=0.72] {\tool{apply\_prb\_split}} (rl.south |- ran.north);
+  \draw[arr] (op.south) |- node[lbl, pos=0.35, left, align=right] {confirme\\ou refuse} (2.6,-5.75) -| (cs.south);
+
+  % ---------------------------------------------------------------- around the executor
+  \draw[feedback] (mo) -- node[small, above] {surveille} (rl);
+
+  % ---------------------------------------------------------------- measurements and state
+  \draw[arr] (ran.east) -- (kp.west);
+  \draw[arr] (kp) -- node[lbl, right] {écrit} (db);
+  \draw[arr] (a1.east) -- node[small, above] {écrit} (db.west |- a1);
+  \draw[feedback] (db.west |- rl) -- node[small, above, pos=0.6] {KPI} (rl.east);
+  \draw[feedback] (db.west |- ob) -- node[small, above, pos=0.6] {KPI} (ob.east);
+
+  % ---------------------------------------------------------------- legend
+  \componentlegend{(2.2,-11.3)}
+  \draw[feedback] (12.0,-11.3) -- (12.7,-11.3);
+  \node[note, anchor=west] at (12.75,-11.3) {relit, surveille};
+\end{tikzpicture}
+\end{document}

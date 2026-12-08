@@ -1,0 +1,65 @@
+% Shared preamble of the final report's TikZ figures (docs/report/figures/fig-*.tex).
+% Same fonts and box styles as the progress report (docs/Rapport_avancement_RIC_ORAN.tex), plus one colour per kind
+% of component, taken from docs/img/architecture.svg, so a colour means the same thing in every figure:
+%   llm = an LLM decides (blue), det = plain deterministic code (green), rl = the learned policy (orange),
+%   ran = the radio side (grey). Slices keep the plots' colours (sim/plot.py SLICE_COLOURS); silent = M17's purple.
+% Every figure is drawn at most 16 cm wide (A4, 2.5 cm margins), so the report includes it at scale 1 and its
+% text has the report's own size.
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{babel,positioning,arrows.meta,fit,backgrounds,shapes.geometric,shapes.misc,calc,
+  decorations.pathreplacing}
+
+\definecolor{ink}{HTML}{3A3A38}
+\definecolor{muted}{HTML}{6B6A66}
+\definecolor{llm}{HTML}{2A78D6}
+\definecolor{det}{HTML}{127A55}
+\definecolor{rl}{HTML}{C4521D}
+\definecolor{ran}{HTML}{6B6A66}
+\definecolor{embb}{HTML}{2A78D6}
+\definecolor{urllc}{HTML}{EB6834}
+\definecolor{be}{HTML}{1BAF7A}
+\definecolor{silent}{HTML}{6250D6}
+
+\newcommand{\tool}[1]{\texttt{#1}}
+
+\tikzset{
+  % the progress report's styles
+  box/.style={draw=ink, rounded corners=2pt, align=left, inner sep=5pt, font=\small, text=ink},
+  cbox/.style={draw=ink, rounded corners=2pt, align=center, inner sep=5pt, font=\small, text=ink},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, draw=ink},
+  lbl/.style={font=\footnotesize\itshape, inner sep=2pt, text=ink},
+  zone/.style={draw=muted, dashed, rounded corners=3pt, fill=gray!6},
+  zlbl/.style={font=\footnotesize\itshape, anchor=north west, text=muted},
+  off/.style={draw=gray!55, text=gray!60},
+  % one style per kind of component
+  llmbox/.style={cbox, draw=llm, fill=llm!8, line width=0.8pt},
+  detbox/.style={cbox, draw=det, fill=det!8, line width=0.8pt},
+  rlbox/.style={cbox, draw=rl, fill=rl!8, line width=0.8pt},
+  ranbox/.style={cbox, draw=ran, fill=ran!10, line width=0.8pt},
+  plain/.style={cbox, fill=white},
+  % small helpers
+  feedback/.style={-{Stealth[length=2mm]}, thick, draw=muted, dashed},
+  refuse/.style={-{Stealth[length=2mm]}, thick, draw=muted},
+  note/.style={font=\footnotesize, text=muted, align=left, inner sep=1pt},
+  title/.style={font=\small\bfseries, text=ink},
+  legendbox/.style={minimum width=4mm, minimum height=3mm, inner sep=0pt, rounded corners=1pt, line width=0.8pt},
+}
+
+% A one-line legend of the component colours, placed with \componentlegend{<anchor coordinate>}.
+\newcommand{\componentlegend}[1]{%
+  \begin{scope}[shift={#1}, every node/.style={font=\footnotesize, text=ink}]
+    \node[legendbox, draw=llm, fill=llm!8] (l1) at (0,0) {};
+    \node[anchor=west] at (l1.east) {LLM};
+    \node[legendbox, draw=det, fill=det!8] (l2) at (1.5,0) {};
+    \node[anchor=west] at (l2.east) {code déterministe};
+    \node[legendbox, draw=rl, fill=rl!8] (l3) at (4.6,0) {};
+    \node[anchor=west] at (l3.east) {politique RL};
+    \node[legendbox, draw=ran, fill=ran!10] (l4) at (7.1,0) {};
+    \node[anchor=west] at (l4.east) {radio (RAN)};
+  \end{scope}}

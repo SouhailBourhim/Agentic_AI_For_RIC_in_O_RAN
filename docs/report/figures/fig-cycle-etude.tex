@@ -1,0 +1,35 @@
+% §9.5 Le cycle d'une étude pré-enregistrée. Source : eval/m18.py (guard : PREREG_MARK, code_changed_since ;
+% check_digest ; require_gpu), eval/testbed_control.py (guard_final : rien de non commité), eval/spent.py
+% (refuse_if_spent, mark_spent, docs/learn/data/spent_sets.json), eval/m17.py (code_changed_since, check_model),
+% docs/CLAIMS.md. L'empreinte : depuis M17 ; la mémoire GPU : M18.
+\documentclass[border=4pt]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm, st/.style={text width=4.1cm, font=\footnotesize, minimum height=2.4cm, align=left},
+                    small/.style={font=\scriptsize\itshape, text=ink, inner sep=1.5pt}]
+  \node[plain, st] (rule) at (2.4,0) {\textbf{1 La règle d'abord}\\Une ligne datée dans \tool{DECISIONS.md} :
+    hypothèses, mesure, marge, et la lecture qui fera le verdict. Commitée avant toute exécution.};
+  \node[plain, st] (dev) at (7.75,0) {\textbf{2 Le développement}\\Réglages et essais sur les instances de dév.,
+    aussi souvent qu'il faut. Le jeu de test est tiré à part, sans recouvrement.};
+  \node[detbox, st] (freeze) at (13.1,0) {\textbf{3 Le gel, vérifié par le code}\\Tout est commité, le code est
+    celui de la règle, le modèle a l'empreinte enregistrée, le LLM tient tout entier sur le GPU.};
+  \node[detbox, st] (test) at (13.1,-2.95) {\textbf{4 Un seul test}\\Refusé si le jeu est déjà dans
+    \tool{spent\_sets.json} ; joué une fois, puis inscrit, commité avec le résultat.};
+  \node[detbox, st] (verdict) at (7.75,-2.95) {\textbf{5 Le verdict}\\La lecture enregistrée, calculée par le code
+    sur l'intervalle ; pas de seconde lecture.};
+  \node[plain, st] (claim) at (2.4,-2.95) {\textbf{6 Une ligne de \tool{CLAIMS.md}}\\Tient, échoue ou non montré,
+    avec ses limites et le lien vers la note. Un échec reste écrit.};
+  \draw[arr] (rule) -- (dev);
+  \draw[arr] (dev) -- (freeze);
+  \draw[arr] (freeze) -- (test);
+  \draw[arr] (test) -- (verdict);
+  \draw[arr] (verdict) -- (claim);
+  \draw[feedback] (claim.west) -- ++(-0.25,0) |- (rule.west);
+  \node[note, anchor=north west, text width=15.4cm] at (0.1,-4.3) {La flèche pointillée : un verdict ouvre la
+    question suivante, qui est une nouvelle étude, avec sa propre règle et un jeu neuf. Le code refuse de jouer le test si une
+    condition manque (\tool{guard}, \tool{refuse\_if\_spent}, \tool{check\_digest}, \tool{require\_gpu}) : la
+    règle ne peut pas être écrite après avoir vu le résultat, ni un jeu de test rejoué jusqu'à ce qu'il passe.
+    L'empreinte du modèle est vérifiée depuis M17, où le LLM est lui-même ce qu'on mesure ; sa place en mémoire GPU,
+    depuis M18.};
+\end{tikzpicture}
+\end{document}

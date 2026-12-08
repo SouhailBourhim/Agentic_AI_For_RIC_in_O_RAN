@@ -1,0 +1,33 @@
+% §6.3 L'entraînement conditionné par l'objectif, avec réétiquetage. Source : rl/relabel.py (RelabelReplayBuffer,
+% relabel_fraction 0,8, KPI_COLUMNS 13), sim/env.py (reset : sample_objective), rl/train.py (200 000, 256).
+\documentclass[border=4pt]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm, st/.style={font=\footnotesize, minimum height=1.45cm},
+                    small/.style={font=\scriptsize\itshape, text=ink, inner sep=1.5pt}]
+  \node[ranbox, st, text width=2.6cm] (env) at (1.5,0) {\textbf{simulateur}\\un objectif $g$ tiré au hasard à
+    chaque épisode (et changé en cours, depuis M09c)};
+  \node[cbox, fill=white, st, text width=3.0cm] (tr) at (5.25,0) {\textbf{transition}\\$(s, a, s')$\\+ 13 KPI bruts du
+    pas};
+  \node[detbox, st, text width=2.6cm] (buf) at (9.0,0) {\textbf{tampon de rejeu}\\200 000 pas};
+  \node[cbox, fill=white, st, text width=1.6cm] (batch) at (12.0,0) {\textbf{lot tiré}\\256 pas};
+  \node[rlbox, st, text width=1.75cm] (upd) at (14.65,-2.35) {\textbf{mise à jour}\\critiques, acteur};
+  \node[detbox, text width=4.9cm, font=\footnotesize, align=left] (re) at (7.75,-2.35)
+    {\textbf{80 \% du lot :} un autre objectif $g'$ tiré au hasard. Les 7 valeurs de l'objectif dans $s$ et $s'$
+     sont remplacées, et la récompense est recalculée avec $g'$ à partir des KPI bruts
+     (\tool{compute\_reward\_batch}, la même fonction que l'environnement).};
+  \node[cbox, fill=white, font=\footnotesize, text width=1.6cm] (keep) at (12.0,-2.35) {\textbf{20 \%}\\tels quels};
+  \draw[arr] (env) -- (tr);
+  \draw[arr] (tr) -- (buf);
+  \draw[arr] (buf) -- (batch);
+  \draw[arr] ([xshift=2mm]batch.south) -- ([xshift=2mm]keep.north);
+  \draw[arr] ([xshift=-2mm]batch.south) |- ([yshift=-0.35cm]batch.south -| re.north) -- (re.north);
+  \draw[arr] (keep) -- (upd);
+  \draw[arr] (re.south) |- ([yshift=-0.9cm]keep.south) -| (upd.south);
+  \draw[arr] (upd.north) |- node[small, above, pos=0.75] {nouvelle politique} (env.north |- 1.3,1.3) -- (env.north);
+  \node[note, anchor=north west, text width=4.6cm] at (0.0,-1.25) {\textbf{Pourquoi c'est permis.} L'objectif ne
+    change pas ce que fait la cellule (trafic, files, débit, latence ne dépendent que de la répartition) ; il change
+    seulement la note du pas. Une transition reste donc vraie sous n'importe quel objectif, et chaque état chargé
+    enseigne ce que veulent beaucoup d'objectifs.};
+\end{tikzpicture}
+\end{document}

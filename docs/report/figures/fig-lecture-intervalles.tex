@@ -1,0 +1,45 @@
+% §9.4 Comment lire un intervalle de différence appariée. Schéma : les intervalles dessinés sont inventés pour montrer
+% les règles, ce ne sont pas des résultats. Les seuils sont ceux du code : eval/m09d.py (verdict, MARGIN = 0,05),
+% eval/m10c.py (reading, EQUIVALENCE = 0,05), eval/m17.py (loop_reading). Le bootstrap en grappes : eval/m09d.py.
+\documentclass[border=4pt]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm, small/.style={font=\scriptsize, text=ink, inner sep=1pt},
+                    read/.style={font=\footnotesize, text=ink, anchor=west, text width=7.5cm, align=left}]
+  \def\v#1{(3.9+18*(#1))}  % a difference on the axis: -0.2 → 0.3 cm, +0.2 → 7.5 cm
+  % the margin band and the reference lines, behind everything
+  \fill[gray!14] ({\v{-0.05}},0.35) rectangle ({\v{0.05}},-4.85);
+  \draw[ink, thick] ({\v{0}},0.35) -- ({\v{0}},-4.85);
+  \draw[muted, dashed] ({\v{-0.05}},0.35) -- ({\v{-0.05}},-4.85);
+  \draw[muted, dashed] ({\v{0.05}},0.35) -- ({\v{0.05}},-4.85);
+  % the axis
+  \draw[ink, -{Stealth[length=2mm]}] ({\v{-0.2}},0.35) -- ({\v{0.2}},0.35);
+  \node[small, above] at ({\v{-0.05}},0.4) {$-0{,}05$};
+  \node[small, above] at ({\v{0}},0.4) {$0$};
+  \node[small, above] at ({\v{0.05}},0.4) {$+0{,}05$};
+  \node[small, anchor=south west] at ({\v{-0.2}},0.4) {B fait mieux};
+  \node[small, anchor=south east] at ({\v{0.2}},0.4) {A fait mieux};
+  \node[title, anchor=west] at ({\v{-0.2}},1.05) {différence appariée A $-$ B, avec son intervalle à 95 \%};
+
+  % five intervals: (row, low, mean, high, reading)
+  \foreach \k/\lo/\m/\hi/\t in {
+      1/0.03/0.075/0.12/{\textbf{A meilleur} : tout l'intervalle au-dessus de 0 (C11, C12)},
+      2/-0.15/-0.1/-0.06/{\textbf{B meilleur} : tout l'intervalle sous 0 (C19)},
+      3/-0.035/0.03/0.095/{\textbf{non inférieur} : borne basse au-dessus de $-0{,}05$},
+      4/-0.03/0.0/0.03/{\textbf{équivalent} : tout l'intervalle entre $-0{,}05$ et $+0{,}05$},
+      5/-0.12/-0.02/0.08/{\textbf{non concluant} : couvre 0 et sort de la marge}} {
+    \pgfmathsetmacro{\y}{-0.9*\k+0.15}
+    \draw[ink, line width=1.6pt] ({\v{\lo}},\y) -- ({\v{\hi}},\y);
+    \draw[ink, line width=1pt] ({\v{\lo}},\y+0.12) -- ({\v{\lo}},\y-0.12);
+    \draw[ink, line width=1pt] ({\v{\hi}},\y+0.12) -- ({\v{\hi}},\y-0.12);
+    \fill[white, draw=ink, line width=1pt] ({\v{\m}},\y) circle (2.4pt);
+    \node[read] at (7.8,\y) {\t};
+  }
+  \node[note, anchor=north west, text width=15.2cm] at (0.2,-5.0) {Schéma : les intervalles dessinés montrent les
+    règles, ce ne sont pas des résultats. Chaque différence compare A et B sur la même intention de la même instance ;
+    l'intervalle vient d'un bootstrap en grappes par instance. Quelle lecture compte, et la marge (0,05 ; 0,02 pour le banc
+    de M18, C36), sont écrites dans \tool{DECISIONS.md} avant le test. Un intervalle peut en remplir deux (le 4 est aussi non
+    inférieur) : seule la lecture enregistrée fait le verdict. La règle de M17 (C33) n'a pas de marge : un intervalle qui couvre 0 y
+    est \og non séparable\fg{}.};
+\end{tikzpicture}
+\end{document}

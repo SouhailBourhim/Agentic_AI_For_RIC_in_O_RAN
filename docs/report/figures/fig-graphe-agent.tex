@@ -1,0 +1,44 @@
+% §7.1 Le graphe de l'agent (état M18). Source : agent/graph.py (build_graph : six nœuds parse, plan, act, confirm,
+% observe, reflect ; reflect_decision), agent/tools.py (propose_objective : le vérificateur est appelé dans act, par
+% l'outil set_rl_objective). Limites : 8 appels d'outil, 2 refus, 1 révision, observe 20 s, règle des 90 %.
+\documentclass[border=4pt]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm,
+    n/.style={minimum height=1.35cm, text width=1.75cm, font=\footnotesize},
+    loop/.style={-{Stealth[length=2mm]}, thick, draw=muted, dashed, rounded corners=2pt},
+    small/.style={font=\scriptsize\itshape, text=ink, inner sep=1.5pt}]
+  \foreach \name/\style/\title/\code/\what [count=\i] in {
+      pa/llmbox/analyser/parse/{LLM, puis garde-fous},
+      pl/llmbox/planifier/plan/{LLM, un appel d'outil},
+      ac/plain/agir/act/{exécute l'outil},
+      cf/detbox/confirmer/confirm/{console (démo)},
+      ob/plain/observer/observe/{20 s, code},
+      rf/detbox/conclure/reflect/{règle des 90 \%}} {
+    \node[\style, n] (\name) at ({1.0+2.45*(\i-1)},0) {\textbf{\title}\\\scriptsize\tool{\code}\\\footnotesize\what};
+  }
+  \node[font=\footnotesize\bfseries, text=ink] (dn) at (14.75,0) {fin};
+  \node[cbox, rounded rectangle, fill=white, minimum height=0.8cm, font=\footnotesize] (q) at (1.0,-2.15)
+    {poser une question};
+  % the verifier is not a node: act calls it when the tool is set_rl_objective
+  \node[detbox, text width=2.3cm, font=\footnotesize] (vf) at (5.9,-2.15)
+    {\textbf{vérificateur}\\8 contrôles, appelé par \tool{set\_rl\_objective}};
+
+  \foreach \a/\b in {pa/pl, pl/ac, ac/cf, cf/ob, ob/rf, rf/dn} \draw[arr] (\a) -- (\b);
+  \draw[arr] (pa) -- node[small, right, align=left, pos=0.5] {non compris, ou un\\garde-fou demande} (q);
+  \draw[arr] ([xshift=-2.5mm]ac.south) -- node[small, left] {objectif} ([xshift=-2.5mm]vf.north);
+  \draw[arr] ([xshift=2.5mm]vf.north) -- node[small, right] {accepté ou refusé} ([xshift=2.5mm]ac.south);
+
+  \draw[loop] (ac.north) |- (4.7,1.3) node[small, above, pos=0.75] {replanifier : après un outil, ou un refus avec sa
+    raison (2 fois au plus)} -| (pl.north);
+  \draw[loop] (rf.south) |- (8.5,-3.45) node[small, below, pos=0.6] {réviser l'objectif (1 fois au plus)}
+    -| ([xshift=5mm]pl.south);
+
+  \node[title, anchor=west] at (0.1,2.3) {Limite : 8 appels d'outil par intention};
+  \begin{scope}[shift={(8.7,2.3)}, every node/.style={font=\footnotesize, text=ink}]
+    \node[legendbox, draw=llm, fill=llm!8] (l1) at (0,0) {}; \node[anchor=west] at (l1.east) {LLM};
+    \node[legendbox, draw=det, fill=det!8] (l2) at (1.3,0) {}; \node[anchor=west] at (l2.east) {décision par du code};
+    \draw[loop] (4.55,0) -- (5.1,0); \node[anchor=west] at (5.1,0) {retour};
+  \end{scope}
+\end{tikzpicture}
+\end{document}

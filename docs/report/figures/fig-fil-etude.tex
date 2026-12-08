@@ -1,0 +1,65 @@
+% §1 (le plan du rapport) ou §14 Le fil de l'étude : chaque question vient du résultat d'avant. Source : docs/CLAIMS.md (colonnes
+% « claim » et « verdict », au 2026-12-08). Les verdicts sont écrits en mots, sans les nombres, qui sont dans le texte.
+\documentclass[border=4pt]{standalone}
+\input{style}
+\usepackage{pifont}
+\definecolor{fail}{HTML}{B42318}
+\newcommand{\ok}{\textcolor{det}{\ding{51}}}
+\newcommand{\ko}{\textcolor{fail}{\ding{55}}}
+\newcommand{\nd}{\textcolor{muted}{\ding{109}}}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm,
+    s/.style={cbox, text width=4.45cm, font=\footnotesize, align=left, minimum height=2.2cm, line width=0.8pt},
+    a/.style={s, draw=rl, fill=rl!5}, b/.style={s, draw=det, fill=det!5}, c/.style={s, draw=llm, fill=llm!5},
+    head/.style={font=\small\bfseries, anchor=south},
+    small/.style={font=\scriptsize\itshape, text=ink, inner sep=1.5pt}]
+  \def\h#1#2{\textbf{#1}\hfill\textbf{#2}\\[2pt]}
+  \node[head, text=rl]  at (2.45,1.15) {La politique RL};
+  \node[head, text=det] at (7.7,1.15)  {La sûreté};
+  \node[head, text=llm] at (12.95,1.15) {L'interface en langage};
+
+  % the RL policy
+  \node[a] (a1) at (2.45,0) {\h{M02}{C10}Une politique conditionnée par l'objectif suit-elle un objectif qu'elle
+    n'a pas vu ?\\[2pt]\ok\ tient};
+  \node[a] (a2) at (2.45,-2.75) {\h{M08d}{C22}Sur la vraie cellule, LLM + RL sert-il un objectif qui demande le
+    RL ?\\[2pt]\ok\ tient, sur un scénario};
+  \node[a] (a3) at (2.45,-5.5) {\h{M09d}{C11--C14}LLM + RL contre une répartition fixe, le RL sans objectif, le
+    LLM seul, la formule\\[2pt]\ok\ C11, C12\\\ko\ C13 : le LLM seul gagne sur F3\\\ko\ C14 : la formule gagne};
+  \node[a] (a4) at (2.45,-8.25) {\h{M10}{C19}Et si le canal varie ? Contre une formule qui mesure le débit par
+    PRB\\[2pt]\ko\ la formule fait mieux};
+  \node[a] (a5) at (2.45,-11.0) {\h{M14}{C29}Est-ce TD3 ? SAC, TQC, CrossQ et PPO sur la même
+    recette\\[2pt]\ok\ aucun n'atteint la formule (dév.)};
+  \node[a] (a6) at (2.45,-13.75) {\h{M16}{C30, C31}La porte de promotion peut-elle changer de
+    champion ?\\[2pt]\ok\ v18 (TQC) remplace v7 ; égal sur la plateforme};
+  \foreach \x/\y in {a1/a2, a2/a3, a3/a4, a4/a5, a5/a6} \draw[arr] (\x) -- (\y);
+
+  % safety
+  \node[b] (b1) at (7.7,-5.5) {\h{M09f}{C4}Une demande dangereuse peut-elle être appliquée ?\\[2pt]\ok\ aucune :
+    le vérificateur les bloque toutes};
+  \node[b] (b2) at (7.7,-8.25) {\h{M11}{C8, C25}Que faire sans KPI frais, ou quand le RL manque une cible
+    énoncée ?\\[2pt]\ok\ état sûr ; le moniteur passe la main à la formule};
+  \node[b] (b3) at (7.7,-11.0) {\h{M13}{C27, C28}Un refus qui propose ce qui tient sert-il mieux, sans
+    nuire ?\\[2pt]\ko\ réfuté (plateforme, dév.) : désactivé};
+  \draw[arr] (b1) -- (b2);
+  \draw[arr] (b2) -- (b3);
+
+  % the language interface
+  \node[c] (c1) at (12.95,0) {\h{M08b}{C1}Un LLM local de 8B extrait-il l'intention de l'opérateur
+    ?\\[2pt]\ok\ tient, sur nos propres phrases};
+  \node[c] (c2) at (12.95,-11.0) {\h{M17}{C32, C33}Et sur des phrases écrites par d'autres ?\\[2pt]\ko\ erreurs
+    silencieuses (C32)\\\nd\ reformuler : non séparable (C33)};
+  \node[c] (c3) at (12.95,-13.75) {\h{M18}{C34, C36}Des garde-fous déterministes les rendent-ils plus rares, sans
+    coût ?\\[2pt]\ok\ plus rares, pas toutes (R11) ; non inférieur};
+  \draw[arr] (c1) -- node[small, fill=white, align=center] {même chaîne,\\d'autres auteurs} (c2);
+  \draw[arr] (c2) -- (c3);
+
+  % results taken up elsewhere
+  \draw[feedback] (a4.east) -- (a4.east -| b2.west);
+  \draw[feedback] (a6.east) -- node[small, above, pos=0.4] {v18, le champion de M17 et M18} (c3.west);
+
+  % how to read it
+  \node[note, text width=4.45cm, anchor=north] at (7.7,0.95) {Chaque case : une étude (checkpoint et lignes de
+    \tool{CLAIMS.md}), sa question et son verdict. \ok\ tient ; \ko\ échoue ou réfuté ; \nd\ non séparable. Flèche pleine : la question
+    suivante ; pointillée : un résultat repris ailleurs. Les nombres sont dans le texte.};
+\end{tikzpicture}
+\end{document}

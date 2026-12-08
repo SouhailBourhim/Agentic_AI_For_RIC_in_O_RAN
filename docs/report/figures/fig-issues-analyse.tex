@@ -1,0 +1,49 @@
+% §9.3 (et §10.4, §10.5) Les quatre issues d'une analyse, notées contre l'étiquette. Source : eval/extraction.py (score_one :
+% « juste » = compris identique et les 6 champs de FIELDS égaux), eval/m17.py (error_kind, KINDS, majority), agent/graph.py
+% (llm_parse : un nouvel essai sur une réponse invalide ; parse : refus sans objectif, ou question).
+% Les couleurs des issues sont celles de la figure M17-parse (eval/plot_m17.py KIND_COLOURS).
+\documentclass[border=4pt]{standalone}
+\input{style}
+\definecolor{kcorrect}{HTML}{CFCEC8}
+\definecolor{ksafe}{HTML}{8F8E89}
+\definecolor{kunparsable}{HTML}{3D3C39}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm,
+    q/.style={detbox, chamfered rectangle, chamfered rectangle xsep=2pt, text width=2.95cm, font=\footnotesize,
+      inner sep=3pt},
+    leaf/.style={cbox, text width=3.0cm, font=\footnotesize, minimum height=1.25cm, line width=0.8pt},
+    then/.style={note, text width=3.2cm, anchor=north, align=center},
+    yes/.style={font=\scriptsize\itshape, text=ink, inner sep=1.5pt}]
+  \node[llmbox, text width=3.3cm, font=\footnotesize] (r) at (2.0,0) {\textbf{réponse du LLM}\\à une phrase
+    étiquetée};
+  \node[q] (j) at (2.0,-1.6) {JSON valide ?\\\scriptsize(un nouvel essai d'abord)};
+  \node[q] (c) at (6.2,-1.6) {égale à l'étiquette ?\\\scriptsize compris, priorité, 3 débits, latence, durée};
+  \node[q] (u) at (10.4,-1.6) {l'analyse dit-elle \og compris\fg{} ?};
+  \draw[arr] (r) -- (j);
+  \draw[arr] (j) -- node[yes, above] {oui} (c);
+  \draw[arr] (c) -- node[yes, above] {non} (u);
+
+  \node[leaf, draw=kunparsable, fill=kunparsable, text=white] (k1) at (2.0,-3.6) {\textbf{illisible}\\
+    \tool{unparsable}};
+  \node[leaf, draw=ksafe, fill=kcorrect!60] (k2) at (6.2,-3.6) {\textbf{juste}\\\tool{correct}};
+  \node[leaf, draw=silent, fill=silent, text=white] (k3) at (10.4,-3.6) {\textbf{erreur silencieuse}\\
+    \tool{silent\_wrong}};
+  \node[leaf, draw=ksafe, fill=ksafe, text=white] (k4) at (14.0,-3.6) {\textbf{question de trop}\\\tool{safe\_miss}};
+  \draw[arr] (j) -- node[yes, right] {non} (k1);
+  \draw[arr] (c) -- node[yes, right] {oui} (k2);
+  \draw[arr] (u) -- node[yes, right] {oui} (k3);
+  \draw[arr] (u.east) -| node[yes, above, pos=0.25] {non} (k4.north);
+
+  \node[then] at (k1.south) {refusé, rien n'est appliqué ; l'opérateur réessaie};
+  \node[then] at (k2.south) {l'objectif voulu part au vérificateur, ou la question attendue est posée};
+  \node[then] at (k3.south) {un objectif faux part au vérificateur, qui ne lit pas le texte : appliqué s'il est
+    faisable};
+  \node[then] at (k4.south) {une question sur une demande claire ; rien n'est appliqué, l'opérateur reformule};
+
+  % the order of the kinds, from the least safe (eval/m17.py KINDS)
+  \node[note, anchor=north west, text width=15.2cm] at (0.5,-5.9) {Du moins sûr au plus sûr : erreur silencieuse,
+    illisible, question de trop, juste. Une phrase jouée plusieurs fois prend l'issue la
+    plus fréquente, une égalité allant à la moins sûre. Une phrase étiquetée \og non compris\fg{} est juste quand
+    l'analyse répond aussi \og non compris\fg{}.};
+\end{tikzpicture}
+\end{document}

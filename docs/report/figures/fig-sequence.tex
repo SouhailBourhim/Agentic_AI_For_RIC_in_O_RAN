@@ -1,0 +1,52 @@
+% §4.7 Le parcours d'une intention, du texte au premier PRB déplacé. Source : docs/img/request-sequence.svg, plus les
+% garde-fous de M18 (agent/parser.py grounding) et la règle de reflect (agent/graph.py reflect_decision).
+\documentclass[border=4pt]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm,
+    head/.style={cbox, fill=white, minimum height=0.95cm, text width=1.85cm, font=\footnotesize},
+    msg/.style={-{Stealth[length=2mm]}, thick, draw=ink},
+    ret/.style={-{Stealth[length=2mm]}, thick, draw=muted, dashed},
+    m/.style={font=\footnotesize, text=ink, inner sep=1.5pt, anchor=south west, fill=white},
+    num/.style={font=\footnotesize\bfseries}]
+  % lifelines
+  \foreach \x/\name/\sub/\col [count=\i] in {
+      0.95/Opérateur/{}/ink, 3.55/Service/FastAPI/ink, 6.15/Agent/{LangGraph, LLM local}/llm,
+      8.75/Vérificateur/Python/det, 11.35/Console/opérateur/det, 13.95/xApp RL/chaque seconde/rl} {
+    \node[head] (h\i) at (\x,0) {\textbf{\name}\\\scriptsize\color{muted}\sub};
+    \fill[\col] ([yshift=-0.6pt]h\i.north west) rectangle ([yshift=1.4pt]h\i.north east);
+    \draw[gray!60, dashed] (h\i.south) -- (\x,-13.0);
+  }
+  \def\xo{0.95} \def\xs{3.55} \def\xa{6.15} \def\xv{8.75} \def\xc{11.35} \def\xr{13.95}
+
+  \draw[msg] (\xo,-1.2) -- node[m, at start] {\textbf{1} \og Protège l'URLLC \dots\ 5 min\fg{}} (\xs,-1.2);
+  \draw[ret] (\xs,-1.85) -- node[m, at end] {\textbf{2} reçu, rien n'est appliqué} (\xo,-1.85);
+  \draw[msg] (\xa,-2.5) -- node[m, at end] {\textbf{3} prend la demande} (\xs,-2.5);
+  \draw[msg, draw=llm] (\xa,-3.0) -- ++(0.5,0) |- (\xa,-3.35);
+  \node[m, anchor=west] at (\xa+0.6,-3.18) {\textbf{4} analyse (LLM) : priorité URLLC, 20 Mb/s, 10 ms, 300 s};
+  \draw[msg, draw=det] (\xa,-3.85) -- ++(0.5,0) |- (\xa,-4.2);
+  \node[m, anchor=west] at (\xa+0.6,-4.03) {\textbf{5} garde-fous : voie descendante, priorité dite, tranche nommée};
+  \node[note, anchor=west, fill=white] at (\xa+0.6,-4.45) {sinon : une question à l'opérateur, et rien n'est proposé};
+  \draw[msg] (\xa,-5.1) -- node[m, at start] {\textbf{6} \tool{set\_rl\_objective}(importances 2/8/2, cibles)} (\xv,-5.1);
+
+  % alt frame
+  \draw[muted, rounded corners=2pt] (0.2,-5.45) rectangle (15.35,-12.65);
+  \draw[muted, fill=gray!8] (0.2,-5.45) -- (1.25,-5.45) -- (1.25,-5.75) -- (1.1,-5.9) -- (0.2,-5.9) -- cycle;
+  \node[font=\footnotesize\bfseries, text=muted] at (0.6,-5.67) {alt};
+  \node[font=\footnotesize\bfseries, text=muted, anchor=west] at (1.4,-5.67) {[refusé]};
+  \draw[ret] (\xv,-6.4) -- node[m, at end] {\textbf{7} la raison : \og au-dessus du domaine d'entraînement\fg{}} (\xa,-6.4);
+  \draw[msg, draw=llm] (\xa,-6.85) -- ++(0.5,0) |- (\xa,-7.2);
+  \node[m, anchor=west] at (\xa+0.6,-7.03) {\textbf{8} replanifie, 2 fois au plus (en démo, mêmes nombres)};
+  \draw[muted, dashed] (0.2,-7.6) -- (15.35,-7.6);
+  \node[font=\footnotesize\bfseries, text=muted, anchor=west] at (0.3,-7.85) {[accepté]};
+  \draw[msg] (\xv,-8.45) -- node[m, at start] {\textbf{9} en attente de confirmation} (\xc,-8.45);
+  \draw[msg] (\xo,-9.1) -- node[m, at start] {\textbf{10} confirme (sous 120 s, sinon la demande expire)} (\xc,-9.1);
+  \draw[msg] (\xc,-9.75) -- node[m, at start] {\textbf{11} \tool{a1\_policy} : 300 s} (\xr,-9.75);
+  \draw[msg, draw=rl] (\xr,-10.25) -- ++(-0.5,0) |- (\xr,-10.6);
+  \node[m, anchor=east] at (\xr-0.6,-10.43) {\textbf{12} une nouvelle répartition des PRB chaque seconde};
+  \draw[msg] (\xa,-11.1) -- ++(0.5,0) |- (\xa,-11.45);
+  \node[m, anchor=west] at (\xa+0.6,-11.28) {\textbf{13} observe 20 s ; la conformité est calculée par du code};
+  \draw[msg, draw=det] (\xa,-11.95) -- ++(0.5,0) |- (\xa,-12.3);
+  \node[m, anchor=west] at (\xa+0.6,-12.13) {\textbf{14} bilan par règle : terminé, ou une révision (cible < 90 \%)};
+\end{tikzpicture}
+\end{document}
