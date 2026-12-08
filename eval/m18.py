@@ -472,12 +472,15 @@ def benchmark_rows(study: str = BENCH_STUDY, base: str = BASE_STUDY) -> list[dic
 
 
 def arms() -> list[tuple[str, str, Path, list[dict]]]:
-    """(set, model, folder of raw replies, labelled intents) for every arm on disk. qwen3:8b on m17/general is M17's
-    Part A, its English intents only, so OTel is paired with it."""
+    """(set, model, folder of raw replies, labelled intents) for every arm on disk. OTel is English only, so each
+    OTel arm has a qwen3:8b arm on the same English intents: on m18/general, the English part of Part A′'s replies
+    (the same replies, not a second scoring); on m17/general, M17's Part A."""
     m18_rows = load_general()
+    m18_en = [r for r in m18_rows if r["lang"] == "en"]
     m17_en = [r for r in m17.load_general() if r["lang"] == "en"]
     out = [("m18/general", MODEL, extraction_dir("m18_general"), m18_rows),
-           ("m18/general, English", OTEL, extraction_dir("m18_general_otel"), [r for r in m18_rows if r["lang"] == "en"]),
+           ("m18/general, English", MODEL, extraction_dir("m18_general"), m18_en),
+           ("m18/general, English", OTEL, extraction_dir("m18_general_otel"), m18_en),
            ("m17/general, English", MODEL, M17_REPLIES, m17_en),
            ("m17/general, English", OTEL, extraction_dir("m17_general_otel"), m17_en)]
     return [a for a in out if replies(a[2], a[1])]
@@ -557,11 +560,30 @@ def regression_rows(totals: list[dict]) -> list[dict]:
             for t in totals]
 
 
+def fired_rows() -> list[dict]:
+    """How often the guards fired in the parse steps of the loop and benchmark runs (descriptive, from each run's
+    events.jsonl). Where they never fire, the run measures reflect by rule alone; the parse is the same as before."""
+    studies = (("benchmark", BENCH_STUDY, BENCH_RESULTS / BENCH_STUDY),
+               ("B′ loop", "template", LOOP / "m18_template"), ("B′ loop", "paraphrase", LOOP / "m18_paraphrase"))
+    out = []
+    for part, group, folder in studies:
+        steps = [e["data"] for f in sorted(folder.rglob("events.jsonl")) for e in m17.read_jsonl(f)
+                 if e.get("event") == "agent_step" and (e.get("data") or {}).get("node") == "parse"]
+        if not steps:
+            continue
+        fired = collections.Counter(g for d in steps for g in d.get("guards") or [])
+        out.append({"part": f"{part}, guards fired (descriptive)", "group": group,
+                    "value": sum(bool(d.get("guards")) for d in steps), "n": len(steps),
+                    "what": "parse steps (n) where a guard fired (value): "
+                            + (", ".join(f"{g} {c}" for g, c in sorted(fired.items())) or "none")})
+    return out
+
+
 def table() -> list[dict]:
     """docs/learn/data/M18-*.csv from the results on disk; every registered reading waits for complete data."""
     items = item_rows()
     bench = benchmark_rows()
-    summary = summary_rows(items) + regression_rows(regression()[1]) + loop_rows() + bench
+    summary = summary_rows(items) + regression_rows(regression()[1]) + loop_rows() + bench + fired_rows()
     write_csv(DATA / "M18-items.csv", items)
     write_csv(DATA / "M18-summary.csv", summary)
     runs = m17.run_rows(LOOP, "m18")

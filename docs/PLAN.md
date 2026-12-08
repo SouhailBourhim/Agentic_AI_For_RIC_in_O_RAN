@@ -509,6 +509,14 @@ the LLM, and the LTM question is measured, not argued.
 Plan approved 2026-12-05; the rules are pre-registered in DECISIONS before any scored call; the reviewer runs after each
 phase.
 
+**Done 2026-12-08 (v1.1; freeze `0c9fc29`, runs by Souhail).** Guards committed first (`c63e654`), then a fresh set
+of 34 outside requests (30 EN, 4 FR; 34 instead of ~40, of which 2 labelled understood). A′: **"guards help"**, silent
+wrongs 3 → 1 of 32 uncontested, none lost; the "none lost" half rests on the regression (0 of 239 labelled recorded
+replies right → wrong). Dev benchmark against `m16_tqc`: **"non-inferior"**, +0.0007 [−0.0005, +0.0024]. B′: +0.0003
+[−0.0004, +0.0011] (M17 −0.010). OTel-LLM: no better raw than qwen3:8b, close with the guards (descriptive). The
+wrong left (m18-29) drops a device count, which no guard sees (THREAT_MODEL R11). Note:
+[M18-guards.md](learn/M18-guards.md); claims C34–C37.
+
 ## 8. Open questions
 
 - **OCUDU (formerly the srsRAN Project) as the RAN, instead of or next to OAI (supervisor's suggestion, 2026-11-17).** Not decided. What it would change, cost and how we would decide (a timeboxed spike first): [PERSPECTIVES.md, P-1](PERSPECTIVES.md#p-1-ocudu-formerly-the-srsran-project-as-the-ran-instead-of-or-next-to-oai).

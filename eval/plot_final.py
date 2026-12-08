@@ -27,13 +27,13 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.transforms import blended_transform_factory
 
-from eval import m09d, m10c, m10d, m11b, m11b_testbed, m11d, m13, m13_testbed, m13b, m16_testbed
+from eval import m09d, m10c, m10d, m11b, m11b_testbed, m11d, m13, m13_testbed, m13b, m16_testbed, m18
 
 DATA = Path("docs/learn/data")
 OUT = Path("docs/learn/img/M15-evidence.png")
 SOURCES = ("M09d-hypotheses.csv", "M10c-result.json", "M14-dev.json", "M11b-test.json", "M11b-testbed.json",
            "M11d-dev.json", "M13-test.json", "M13-testbed.json", "M13b-dev.json", "M10d-s1.json",
-           "M09c-selection.csv", "M16-testbed.json", "M17-summary.csv")
+           "M09c-selection.csv", "M16-testbed.json", "M17-summary.csv", "M18-benchmark.csv")
 
 # The kinds of evidence in CLAIMS.md. Each kind gets one of the first three categorical slots of the dataviz
 # reference palette (they pass the colour-vision checks for every pair) and its own marker, so a kind is
@@ -171,11 +171,17 @@ def around_rows() -> list[Row]:
 
 def wording_rows() -> list[Row]:
     """M17 Part B: the same dev instances played with the template wording and with paraphrases written on outside
-    sentences, LLM + RL with v18; the paired difference and the interval eval.m17 wrote, read against 0. Part A
-    (C32) is not drawn: its reading is a count of silent wrongs against 0, not a paired difference."""
+    sentences, LLM + RL with v18; the paired difference and the interval eval.m17 wrote, read against 0. Then M18's
+    dev benchmark: LLM + RL with the guards and reflect by rule minus M16's runs of the same policy, paired by
+    intent, read against eval.m18's non-inferiority margin. M17 Part A (C32) and M18 Part A′ (C34) are not drawn:
+    their readings are counts of silent wrongs, not paired differences."""
     row = {r["part"]: r for r in load("M17-summary.csv")}["loop, paraphrase minus template"]
+    [bench] = [r for r in load("M18-benchmark.csv") if r["group"] == "all families"]
     return [Row("C33", "M17 B", "m09 dev, LLM + RL: paraphrase − template (M17)", "dev", float(row["value"]),
-                (float(row["low_95"]), float(row["high_95"])), (0.0,), row["reading"])]
+                (float(row["low_95"]), float(row["high_95"])), (0.0,), row["reading"]),
+            Row("C36", "M18 bench", "m09 dev, LLM + RL: guards, rule reflect − M16 (M18)", "dev",
+                float(bench["mean_diff"]), (float(bench["low_95"]), float(bench["high_95"])), (-m18.MARGIN,),
+                bench["reading"])]
 
 
 # (title, rows, x range). The ranges are display choices: a value outside its panel's range is drawn at the
@@ -183,7 +189,7 @@ def wording_rows() -> list[Row]:
 PANELS = (("Is the chain worth it? LLM + RL against simpler controllers (M09d)", chain_rows, (-0.2, 0.62)),
           ("Is RL the right executor? RL against a formula, and other learners", executor_rows, (-0.36, 0.12)),
           ("Around the executor: monitor, shield, offers, measured demand", around_rows, (-0.1, 0.2)),
-          ("Does it hold on new wording? (M17)", wording_rows, (-0.1, 0.2)))
+          ("Does it hold on new wording, and what does the fix cost? (M17, M18)", wording_rows, (-0.1, 0.2)))
 
 
 def signed(x: float) -> str:
@@ -241,7 +247,7 @@ def plot(out: Path = OUT) -> Path:
     for ax, (title, rows, xlim) in zip(axes, panels):
         draw_panel(fig, ax, title, rows, xlim)
     axes[-1].set_xlabel("paired difference (share)", fontsize=7.5, color=INK_2)
-    fig.text(0.012, 1 - 0.18 / fig.get_figheight(), "Every registered comparison, at v1.0", fontsize=12,
+    fig.text(0.012, 1 - 0.18 / fig.get_figheight(), "Every registered comparison, at v1.1", fontsize=12,
              fontweight="bold", color=INK, va="top")
     fig.text(0.012, 1 - 0.47 / fig.get_figheight(),
              "Paired difference, first arm − second, as a share of the window met (of the request delivered for "

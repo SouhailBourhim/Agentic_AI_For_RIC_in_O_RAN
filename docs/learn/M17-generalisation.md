@@ -25,49 +25,50 @@ M17 changes nothing in figure 2. It tests two boxes as they are served:
   plan and reflect steps.
 
 No code in `agent/`, `gateway/` or `verifier/` changed; the invariants are untouched. The guard pins the served
-configuration: qwen3:8b with digest `500a1f067a9f` (`eval/m17.py:69`) and the policy label of champion v18
-(`eval/m17.py:70`).
+configuration: qwen3:8b with digest `500a1f067a9f` (`eval/m17.py:71`) and the policy label of champion v18
+(`eval/m17.py:72`).
 
 ## 3. How it works
 
 1. **Collecting the texts.** `eval/m17_harvest.py` holds the fixed Stack Exchange queries (`:45`, a declared second
-   round at `:59`), the rule that takes the first request sentence of a question (`candidate`, `:124`) and the
-   seeded draw from three intent datasets (`DATASETS` `:80`, `draw_datasets` `:182`). Papers and the French forum
+   round at `:59`), the rule that takes the first request sentence of a question (`candidate`, `:125`) and the
+   seeded draw from three intent datasets (`DATASETS` `:80`, `draw_datasets` `:185`). Papers and the French forum
    were read by hand, each quote checked word for word on the fetched page. Every candidate's decision is logged in
    `eval/intents/m17_harvest_log.jsonl`; the kept sentences, with URL, licence and author, are in
    `eval/intents/m17_sources.jsonl`.
 2. **Building the set under closed edits.** An item may only `trim`, `anonymise` or `translate` its source.
-   `check_item` (`eval/m17.py:205`) refuses an item that is not a word subsequence of its source, that holds a number
-   or a slice name its source lacks; `check_set` (`:234`) adds the quotas and the one-third out-of-scope cap (`:85`).
+   `check_item` (`eval/m17.py:207`) refuses an item that is not a word subsequence of its source, that holds a number
+   or a slice name its source lacks; `check_set` (`:236`) adds the quotas and the one-third out-of-scope cap (`:87`).
 3. **Labels.** Two blind subagents labelled from the rules in `eval/intents/README.md` alone and agreed on 28/28. Rule
    16 follows the agent itself: an "understood" reply that states nothing to do is turned into a question
-   (`agent/graph.py:80`), so such a text is labelled not understood. Two rule checkers found no wrong label; m17-11 and
+   (`agent/graph.py:83`), so such a text is labelled not understood. Two rule checkers found no wrong label; m17-11 and
    m17-14 allow a second reading and are marked `contested`. Only m17-15 is labelled understood.
-4. **The paraphrases.** `assign_frames` (`eval/m17.py:292`) gives each loop intent an in-scope source sentence in its
-   language, by seed 17; I filled the frame with the intent's own numbers and slice. `check_paraphrases` (`:256`)
-   refuses a missing or extra number, a frame other than the draw's, and a priority word (`:84`) when the template sets
+4. **The paraphrases.** `assign_frames` (`eval/m17.py:296`) gives each loop intent an in-scope source sentence in its
+   language, by seed 17; I filled the frame with the intent's own numbers and slice. `check_paraphrases` (`:260`)
+   refuses a missing or extra number, a frame other than the draw's, and a priority word (`:86`) when the template sets
    no priority.
-5. **The guard.** `guard` (`:344`) refuses a scored call unless the set is unspent, the pre-registration line is in
-   HEAD's DECISIONS, and no code changed since the commit that added it (`prereg_commit`, `:359`); `check_model`
-   (`:368`) refuses another model digest.
-6. **Part A.** `extraction_final` (`:395`) runs the rule parser once and qwen3:8b five times through the served parse
-   step, then marks `m17/general` spent. `error_kind` (`:428`) sorts each reply as right, a question back (safe miss),
+5. **The guard.** `guard` (`:348`) refuses a scored call unless the set is unspent, the pre-registration line is in
+   HEAD's DECISIONS, and no code changed since the commit that added it (`prereg_commit`, `:363`); `check_model`
+   (`:372`) refuses another model digest.
+6. **Part A.** `extraction_final` (`:399`) runs the rule parser once and qwen3:8b five times through the served parse
+   step, then marks `m17/general` spent. `error_kind` (`:432`) sorts each reply as right, a question back (safe miss),
    no valid JSON, or a **silent wrong**: an objective that would reach the verifier and differs from the label.
-   `majority` (`:438`) takes the majority over the repeats, a tie going to the less safe kind; `silent_reading`
-   (`:518`) gives the registered reading on the uncontested items.
-7. **Part B.** `loop` (`:455`) plays every instance with both wordings through the same harness as M09
-   (`eval.benchmark.play`); `paired_wording` (`:592`) takes paraphrase − template intent met per intent, averaged over
-   all 37, with M09d's bootstrap resampling instances; `loop_reading` (`:525`) applies the rule.
+   `majority` (`:442`) takes the majority over the repeats, a tie going to the less safe kind; `silent_reading`
+   (`:523`) gives the registered reading on the uncontested items.
+7. **Part B.** `loop` (`:460`) plays every instance with both wordings through the same harness as M09
+   (`eval.benchmark.play`); `paired_wording` (`:597`) takes paraphrase − template intent met per intent, averaged over
+   all 37, with M09d's bootstrap resampling instances; `loop_reading` (`:530`) applies the rule.
 8. **Post-hoc: where Part B's differences come from** (written after the runs, not pre-registered):
-   - `applied_importance` (`:649`) records the weights of the first accepted objective; M09i's `applied_objective`
+   - `applied_importance` (`:654`) records the weights of the first accepted objective; M09i's `applied_objective`
      compares targets, bound and duration only.
-   - `reflect_rows` (`:697`) lists every reflection the model made, against the rule the no-LLM path uses
-     (`reflect_rule`, `:668`: revise when a target is met less than 90 % of the time). `model_decision` (`:674`)
+   - `reflect_rows` (`:705`) lists every reflection the model made, against the rule the no-LLM path uses
+     (`reflect_rule`, `:675`: revise when a target is met less than 90 % of the time). `model_decision` (`:682`)
      reads the model's own decision: the log keeps the agent's, after its override.
-   - `repeat_calls` (`:792`) resends, in each instance whose intent met differs, every parse and every reflection of
-     both runs ten times, to tell a wording effect from server noise. `reflect_prompt` (`:683`) rebuilds the prompt
-     as `agent/graph.py:401` writes it, compliance keys in the run's order; a test drives the agent's reflect step
-     with a fake model and checks the two are equal. `repeat_run` (`:773`) marks each row `matches_logged`.
+   - `repeat_calls` (`:810`) resends, in each instance whose intent met differs, every parse and every reflection of
+     both runs ten times, to tell a wording effect from server noise. `reflect_prompt` (`:691`) rebuilds the prompt
+     as the agent's reflect step wrote it (`agent/graph.py:401` at `4b00422`), compliance keys in the run's
+     order; a test checks it against a prompt copied from a run's log (since M18 the agent decides by rule and
+     sends none). `repeat_run` (`:791`) marks each row `matches_logged`.
 
 ```mermaid
 flowchart LR
@@ -157,14 +158,15 @@ gave one reply, the one the run logged (`matches_logged`). So these are effects 
 time: the agent overrode it to "done", so the loop was unaffected.)
 - **f2_23 (−0.29) and f3_11 (−0.03): the reflect step.** The same objective was applied, and 20 s later the same
   compliance was measured (0.85 and 0.75, below the 90 % target). The reflect prompt carries the operator's text
-  (`agent/graph.py:401`). With the template, the model says "revise" and the agent pushes the slice harder; with the
+  (`agent/graph.py:401` at `4b00422`; since M18, reflect is decided by the 90 % rule, with no LLM call). With
+  the template, the model says "revise" and the agent pushes the slice harder; with the
   paraphrase ("My slice is best effort and requires…", "Our URLLC slice is used by robots…"), it says "done" — "the
   compliance rate of 0.85 meets the requirement of 90%". The agent overrides a needless "revise" when every target is
-  met (`agent/graph.py:412`) but has no override for a "done" with a target missed.
+  met (`agent/graph.py:412` at `4b00422`) but has no override for a "done" with a target missed.
 - **f4_25 (−0.05 on its first intent; −1.8 points as the instance mean in the figure): the parse step adds a
   priority.** Its third intent, "Configurer la tranche eMBB pendant 3 minutes, permettant un débit minimum de 28
   Mbps.", parses with priority eMBB (10/10); the template parses with none (10/10). A priority keeps its weights
-  (`agent/graph.py:269`), so eMBB got importance 8 from t=174, while the template run reached the same weight only by
+  (`agent/graph.py:286`), so eMBB got importance 8 from t=174, while the template run reached the same weight only by
   revising, at t=197. The first intent asks for eMBB 22 and best effort 22 Mb/s; in the two runs' `kpi.csv`
   (`eval/results/m17/m17_{template,paraphrase}/f4_25/`, not committed) best effort misses 22 Mb/s for 16 s, t=182–197,
   in the paraphrase run only: 16 s of a 300 s intent is the 0.05.
@@ -184,7 +186,7 @@ time: the agent overrode it to "done", so the loop was unaffected.)
   counts, reliability, or no slice named), so a parser that always asks back would score 27/28. Souhail chose the
   silent-wrong reading (2026-12-05) before any scored call.
 - **Rule 16 follows the code, not intuition.** A text that names a slice but asks for nothing measurable is labelled
-  "not understood", because `agent/graph.py:80` turns such a reply into a question. Labelling it understood would make
+  "not understood", because `agent/graph.py:83` turns such a reply into a question. Labelling it understood would make
   every such item unscorable.
 - **Contested items are reported apart.** Rejected: dropping them (hides two silent wrongs) or counting them (a reading
   that turns on a label the rules allow either way).

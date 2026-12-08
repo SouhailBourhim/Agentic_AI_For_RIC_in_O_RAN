@@ -79,6 +79,8 @@ only place an LLM runs, and it never touches the RAN:
 10. **reflect** (:280). The LLM reads the compliance and returns `{"decision", "reason"}`.
     The prompt's rule: "done" if every target was met at least 90 % of the time. "revise" goes
     back to plan once.
+    **Since M18 this step is that rule in code, with no LLM call, and the parse step is followed by
+    deterministic guards** ([M18](M18-guards.md)). This note describes the agent as M04b built it.
 11. **A revision supersedes.** The new proposal becomes a new intent row with
     `supersedes=<parent>`.
     - It is verified with `verify(..., replacing=parent)`
@@ -128,7 +130,7 @@ flowchart LR
     C -- confirmed --> AP
     C -- refused / expired --> E([ended])
     AP --> O[observe<br>20 backend s + compliance]
-    O --> RF[reflect<br>LLM: done or revise]
+    O --> RF[reflect<br>LLM: done or revise<br>a rule since M18]
     RF -- revise, max 1 --> PL
     RF -- done --> D([applied, agent_done])
     A -- finish / step limit 8 --> D

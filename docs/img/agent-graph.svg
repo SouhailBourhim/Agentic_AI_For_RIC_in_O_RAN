@@ -6,7 +6,7 @@
 <rect width="1200" height="380" rx="14" fill="#fff"/>
 <rect x="18.0" y="158.0" width="124" height="64" rx="8" class="box" stroke="#2a78d6"/>
 <text x="80" y="186" text-anchor="middle" class="name">parse</text>
-<text x="80" y="204" text-anchor="middle" class="sub">LLM, JSON schema</text>
+<text x="80" y="204" text-anchor="middle" class="sub">LLM, then guards</text>
 <rect x="170.0" y="158.0" width="124" height="64" rx="8" class="box" stroke="#2a78d6"/>
 <text x="232" y="186" text-anchor="middle" class="name">plan</text>
 <text x="232" y="204" text-anchor="middle" class="sub">LLM, one tool call</text>
@@ -22,9 +22,9 @@
 <rect x="778.0" y="158.0" width="124" height="64" rx="8" class="box" stroke="#3a3a38"/>
 <text x="840" y="186" text-anchor="middle" class="name">observe</text>
 <text x="840" y="204" text-anchor="middle" class="sub">20 s, code</text>
-<rect x="930.0" y="158.0" width="124" height="64" rx="8" class="box" stroke="#2a78d6"/>
+<rect x="930.0" y="158.0" width="124" height="64" rx="8" class="box" stroke="#127a55"/>
 <text x="992" y="186" text-anchor="middle" class="name">reflect</text>
-<text x="992" y="204" text-anchor="middle" class="sub">LLM: done/revise</text>
+<text x="992" y="204" text-anchor="middle" class="sub">90 % rule, no LLM</text>
 <rect x="1066.0" y="158.0" width="124" height="64" rx="32.0" class="box" stroke="#3a3a38"/>
 <text x="1128" y="195" text-anchor="middle" class="name">done</text>
 <line x1="142.0" y1="190" x2="168.0" y2="190" class="edge" marker-end="url(#a)"/>

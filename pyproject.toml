@@ -1,6 +1,6 @@
 [project]
 name = "agentic-ric-oran"
-version = "1.0.0"
+version = "1.1.0"
 description = "LLM agent (LangGraph) steering a goal-conditioned RL xApp (TQC since M16; TD3 before) for RAN slicing, behind a deterministic verifier."
 readme = "README.md"
 license = "Apache-2.0"

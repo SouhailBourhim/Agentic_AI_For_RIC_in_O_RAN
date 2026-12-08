@@ -14,6 +14,7 @@ from eval import m17
 from eval import m17_harvest as M17H
 from eval import m18 as E
 from eval import m18_harvest as H
+from eval import plot_m18
 from eval.benchmark import work_of
 from eval.extraction import score_one
 from eval.generator import FAMILIES
@@ -407,8 +408,10 @@ def test_item_rows_pair_each_arm_with_its_labels_and_keep_m17s_english_items(tmp
             (folder / f"{E.tag(model)}_r{r}.json").write_text(json.dumps({"items": items}))
     rows = E.item_rows()
     assert [(r["set"], r["model"], r["id"]) for r in rows] == [
-        ("m18/general", E.MODEL, "x1"), ("m18/general", E.MODEL, "x2"), ("m18/general, English", E.OTEL, "x1"),
+        ("m18/general", E.MODEL, "x1"), ("m18/general", E.MODEL, "x2"),
+        ("m18/general, English", E.MODEL, "x1"), ("m18/general, English", E.OTEL, "x1"),  # OTel paired with qwen3:8b
         ("m17/general, English", E.MODEL, "y1")]
+    assert rows[2] == dict(rows[0], set="m18/general, English")  # the same reply, not a second scoring
     assert (rows[0]["raw_kind"], rows[0]["guarded_kind"], rows[0]["guards_first"]) == ("silent_wrong", "correct", "G1")
     assert rows[0]["raw_kinds"].split() == ["silent_wrong"] * E.REPEATS
     assert (rows[1]["raw_kind"], rows[1]["guarded_kind"], rows[1]["guards_first"]) == ("correct", "correct", "")
@@ -514,3 +517,48 @@ def test_a_benchmark_run_that_ends_off_the_gpu_is_removed_and_played_again(tmp_p
     (tmp_path / E.BASE_STUDY / "policy.json").write_text(json.dumps({"policy": "models/other.zip"}))
     with pytest.raises(SystemExit, match="would not compare"):
         E.benchmark_run()
+
+
+
+def test_fired_rows_count_the_parse_steps_where_a_guard_fired(tmp_path, monkeypatch) -> None:
+    def write(folder: Path, guards: list[list[str]]) -> None:
+        folder.mkdir(parents=True)
+        events = [{"event": "agent_step", "data": {"node": "parse", "guards": g}} for g in guards]
+        events.append({"event": "agent_step", "data": {"node": "reflect", "latency_s": 0.0}})  # not a parse step
+        (folder / "events.jsonl").write_text("\n".join(json.dumps(e) for e in events) + "\n")
+
+    monkeypatch.setattr(E, "BENCH_RESULTS", tmp_path / "bench")
+    monkeypatch.setattr(E, "LOOP", tmp_path / "loop")
+    write(tmp_path / "bench" / E.BENCH_STUDY / "f1_00" / "proposed" / "seed1", [[], []])
+    write(tmp_path / "loop" / "m18_paraphrase" / "f1_00" / "proposed" / "seed1", [["G3"], [], ["G2"], ["G3"]])
+    rows = E.fired_rows()  # no template runs on disk: no row for them
+    assert [(r["part"], r["group"], r["value"], r["n"]) for r in rows] == [
+        ("benchmark, guards fired (descriptive)", E.BENCH_STUDY, 0, 2),
+        ("B′ loop, guards fired (descriptive)", "paraphrase", 3, 4)]
+    assert rows[0]["what"].endswith("none") and rows[1]["what"].endswith("G2 1, G3 2")
+
+# ---------------------------------------------------------------- the figure
+
+
+def summary_for_figure(arms: list[tuple[str, str]]) -> list[dict]:
+    """M18-summary.csv's kind rows for the given (set, model) arms, as eval.m18 --table writes them (CSV strings)."""
+    counts = {"raw": {"silent_wrong": 3, "unparsable": 0, "safe_miss": 1, "correct": 28},
+              "guarded": {"silent_wrong": 1, "unparsable": 0, "safe_miss": 1, "correct": 30}}
+    rows = [{"part": f"{group}, {model}", "group": f"{arm}: {kind}", "value": str(k / 32), "low_95": "0.0",
+             "high_95": "0.2", "k": str(k), "n": "32"}
+            for group, model in arms for arm in ("raw", "guarded") for kind, k in counts[arm].items()]
+    return rows + [{"part": "A′ (registered)", "group": "", "value": "1", "k": "3", "n": "32", "reading": "guards help"}]
+
+
+def test_the_figure_draws_the_registered_arm_first_and_skips_arms_not_run(tmp_path) -> None:
+    summary = summary_for_figure([("m17/general, English", E.OTEL), ("m18/general", E.MODEL)])
+    rows = plot_m18.arm_rows(summary)
+    assert [r["label"] for r in rows] == ["qwen3:8b raw", "qwen3:8b + guards", "OTel-LLM raw", "OTel-LLM + guards"]
+    assert [r["heading"] for r in rows][::2] == [plot_m18.GROUPS[0][1], plot_m18.GROUPS[2][1]]
+    assert plot_m18.positions(rows) == [0.0, 1.0, 2.9, 3.9]  # a gap before the second group, for its heading
+    out = tmp_path / "guards.png"
+    fig = plot_m18.plot(summary)
+    legend = [t.get_text() for t in fig.legends[0].get_texts()]
+    assert "no valid JSON" not in legend and "wrong objective (silent)" in legend  # only kinds that occur
+    fig.savefig(out)
+    assert out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"

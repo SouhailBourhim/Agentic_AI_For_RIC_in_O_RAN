@@ -1,0 +1,7 @@
+part,group,intents,instances,mean_met,m16_tqc_mean_met,mean_diff,low_95,high_95,complete,reading
+benchmark,all families,265,200,0.8878,0.8871,0.0007,-0.0005,0.0024,True,non-inferior
+benchmark,f1,60,40,0.9851,0.9822,0.0029,0.0,0.0091,True,
+benchmark,f2,40,40,0.9954,0.9943,0.0011,0.0006,0.0017,True,
+benchmark,f3,40,40,0.9177,0.9177,0.0,0.0,0.0,True,
+benchmark,f4,85,40,0.7018,0.7021,-0.0003,-0.0028,0.0019,True,
+benchmark,f5,40,40,0.9998,0.9997,0.0001,0.0,0.0002,True,

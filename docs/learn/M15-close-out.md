@@ -8,7 +8,7 @@ M15 closes the project without new experiments.
   runner and the demo already look, so the demo runs the RL champion instead of the formula. It never replaces a
   policy the machine already serves.
 - `eval/plot_final.py` draws every comparison whose rule was written before its runs: 27 rows read from 12
-  committed result files (28 from 13 since M17 added C33), each with its interval, threshold and verdict. The same command prints them as a table.
+  committed result files (28 from 13 since M17 added C33, 29 from 14 since M18 added C36), each with its interval, threshold and verdict. The same command prints them as a table.
 - The documents are brought up to v1.0:
   - the README and RESULTS cover M10d to M16;
   - PLAN gets a new §15 with the proposal's objectives at the end, what runs at v1.0, what became of the review's
@@ -69,7 +69,8 @@ The figure:
      [`champion_rows`](../../eval/plot_final.py#L105) adds M16: the dev benchmark (C30) and the testbed check (C31).
    - [`monitor_rows`](../../eval/plot_final.py#L120) and [`around_rows`](../../eval/plot_final.py#L143): M11b′,
      M11d, M13, M13b and M10d.
-   - [`wording_rows`](../../eval/plot_final.py#L172), added by M17: Part B's paired difference (C33).
+   - [`wording_rows`](../../eval/plot_final.py#L172), added by M17: Part B's paired difference (C33); M18 adds
+     its dev benchmark, the guards and reflect by rule against M16's runs (C36).
 
    Each loader reads a committed file from [`SOURCES`](../../eval/plot_final.py#L34). It imports each threshold
    from the scorer's own module (`eval.m09d.MARGIN`, `eval.m10c.EQUIVALENCE`, `eval.m11b.PROMISE_MARGIN`, ...);
@@ -79,15 +80,15 @@ The figure:
    - M11d's D pooled per cell.
 
    Those rules are stated on exactly these differences. The verdict printed is the scorer's own boolean.
-4. **Four panels** ([`PANELS`, :183](../../eval/plot_final.py#L183)), one per question, each with its own x
-   range (the fourth, M17's, since 2026-12-05).
+4. **Four panels** ([`PANELS`, :189](../../eval/plot_final.py#L189)), one per question, each with its own x
+   range (the fourth, M17's, since 2026-12-05; M18's row joined it on 2026-12-08).
    - The ranges are a display choice.
    - A value outside its panel is drawn at the edge and marked "off scale"; only M13's testbed harm, −0.742, is.
    - Its number stays in the text column.
-5. **Rounding** ([`signed`, :189](../../eval/plot_final.py#L189)): three decimals, rounded half away from zero as
+5. **Rounding** ([`signed`, :195](../../eval/plot_final.py#L195)): three decimals, rounded half away from zero as
    the notes do. M09d's CSV keeps four decimals: −0.0135 becomes −0.014, as C13 quotes it.
-6. **Drawing and the table view**: [`draw_panel`](../../eval/plot_final.py#L202),
-   [`plot`](../../eval/plot_final.py#L234), [`table`](../../eval/plot_final.py#L261).
+6. **Drawing and the table view**: [`draw_panel`](../../eval/plot_final.py#L208),
+   [`plot`](../../eval/plot_final.py#L240), [`table`](../../eval/plot_final.py#L267).
 
 ## 4. How to run it and check it
 
@@ -128,7 +129,8 @@ The tests:
   - each interval reading is what the registered reading function says of that interval;
   - each of the 17 "holds" or "fails" agrees with its threshold;
   - M16's rows are the benchmark's and the testbed scorer's numbers;
-  - M17's row is the paired difference and interval `eval.m17` wrote, with its reading.
+  - M17's row is the paired difference and interval `eval.m17` wrote, with its reading;
+  - M18's row is the benchmark's paired difference, interval, threshold (`eval.m18.MARGIN`) and reading.
 
 `uv run python -m eval.plot_final` prints this table and writes the figure:
 
@@ -164,8 +166,9 @@ C27   M13 testbed   testbed  −0.742                           −0.050        
 C28   M13b G        dev      +0.026                           +0.050           fails
 C28   M13b H        dev      −0.037                           −0.020           fails
 C24   M10d H-d      testbed  +0.003                           −0.050           holds
--- Does it hold on new wording? (M17)
+-- Does it hold on new wording, and what does the fix cost? (M17, M18)
 C33   M17 B         dev      −0.010  [−0.029, 0.000]          0.000            not separable
+C36   M18 bench     dev      +0.001  [−0.001, +0.002]         −0.020           non-inferior
 ```
 
 ![Every registered comparison of the project in one figure](img/M15-evidence.png)
@@ -197,9 +200,11 @@ What the panels say:
   - The offer holds on the simulator and harms the guarantee on the testbed, off scale (C27).
   - The load-aware offer fails both rules on dev (C28).
   - The demand measured by the gNB holds (C24).
-- **Fourth panel (M17):** paraphrase − template on the dev loop, −0.010 [−0.029, 0.000], "not separable" (C33).
-  M17's Part A (C32) is registered but not drawn: its reading is a count of silent wrongs against 0, not a paired
-  difference.
+- **Fourth panel (M17, M18):** paraphrase − template on the dev loop, −0.010 [−0.029, 0.000], "not separable"
+  (C33). Then M18's dev benchmark, LLM + RL with the guards and reflect by rule minus M16's runs, +0.0007
+  [−0.0005, +0.0024], "non-inferior" against −0.02 (C36; the figure rounds to three decimals). M17's Part A (C32)
+  and M18's Part A′ (C34) are registered but not drawn: their readings are counts of silent wrongs, not paired
+  differences.
 
 The counts quoted in the README were measured with:
 ```bash

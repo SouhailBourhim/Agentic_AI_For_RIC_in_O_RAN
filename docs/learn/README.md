@@ -82,3 +82,6 @@ One note per checkpoint, in the order they were built. Each one has the same sev
 
 **M17: wording the agent was never tuned on**
 - [M17](M17-generalisation.md): 28 outside requests and 37 paraphrases; silent wrongs found (3 a slice picked when none is named, 1 a priority invented), the loop not separable, three differences traced to reflect and parse.
+
+**M18: guards around the LLM**
+- [M18](M18-guards.md): plain-Python guards after the parse and reflect by rule; on 34 fresh outside requests silent wrongs 3 → 1 of 32, none lost; the fix is non-inferior in the loop; a telecom fine-tune is no better.

@@ -206,8 +206,8 @@ comparison to a simulator calibrated against the testbed, with generated scenari
   13 % of the window against the formula's 14 % and RL's 41 %), but on top of the served monitor it
   adds +0.007 pooled, under the registered 0.01.
 - **A threat model** ([THREAT_MODEL.md](THREAT_MODEL.md), [M11c](learn/M11c-threat-model.md)):
-  24 threats, each with the tests that cover it, and 10 residual risks stated with what a real
-  system would do.
+  26 threats, each with the tests that cover it, and 11 residual risks stated with what a real
+  system would do (M18 added the misparse its guards answer, reflect, and what the guards can't see).
 
 ## A rejection that says what would fit (M13, M13b)
 
@@ -261,13 +261,32 @@ comparison to a simulator calibrated against the testbed, with generated scenari
   wording effects (each call resent 10 times, one reply): twice the reflect step called a missed target met, once the parse
   added a priority.
 
+## Guards around the LLM, and a telecom model (M18)
+
+- **Guards on the parse** ([M18](learn/M18-guards.md)): plain Python after the LLM, each applying a label rule that
+  already existed. An unnamed slice or an uplink word turns the reply into a question; a priority the text doesn't
+  state is dropped. Measured on 34 fresh outside requests, harvested after the guard code was committed and scored once
+  with qwen3:8b. Registered reading: **guards help**, silent wrongs 3 → 1 of 32 uncontested items, none lost. Only one
+  uncontested item is labelled understood, so the "none lost" half is tested on 365 recorded replies (M08b, M17, M09f):
+  none of the 239 labelled ones went from right to wrong. The wrong left drops a device count (a requirement with no
+  field), which no guard sees.
+- **Reflect by rule**: revise when a target is met less than 90 % of the time; the LLM call is gone. On M16's dev
+  benchmark, LLM + RL with the fix minus M16's runs is +0.0007, 95 % [−0.0005, +0.0024]: **non-inferior** (threshold
+  −0.02). M17's paraphrase test replayed: +0.0003 [−0.0004, +0.0011], the same objective and weights on 37/37, against
+  M17's −0.010.
+- **A telecom model** (AT&T's OTel-LLM-8.2B-IT, a fine-tune of the same base model, converted to the same
+  quantisation and template): no better raw than qwen3:8b on the English items (silent wrongs 3 vs 2 of 29, 2 vs 2 of
+  18), and close with the guards (1 vs 1, 1 vs 0). Descriptive.
+
 ## Limits to keep in mind
 
 - One cell, RF simulation (a clean channel on the testbed, a simulated channel in M10), one UE per
   slice.
 - Latency is the RLC delay reported by the gNB, not end to end.
-- The intents were written and annotated by one author; 20 held-out texts give a wide interval. M17's outside
-  texts are externally sourced but Claude-curated, and only 1 of 28 fits the objective.
+- The intents were written and annotated by one author; 20 held-out texts give a wide interval. M17's and M18's
+  outside texts are externally sourced but Claude-curated, and few fit the objective (1 of 28, 2 of 34).
+- The guards check names and words, not meaning: a requirement with no field or a number left out, and a number
+  put on the wrong slice when both slices are named, still reach the verifier as legal objectives (M18).
 - The measured demand is what arrives at PDCP, not what is queued, and only S1 ran on it.
 - Every comparison of RL with a hand-written executor behind the same chain went to the formula
   (C14, C16, C19), with any of five learners (C29, dev only). The RL policy's value is over static

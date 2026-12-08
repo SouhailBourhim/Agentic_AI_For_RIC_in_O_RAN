@@ -8,7 +8,7 @@ import csv
 import json
 from pathlib import Path
 
-from eval import m10c, m14, m16_testbed, m17, plot_final
+from eval import m10c, m14, m16_testbed, m17, m18, plot_final
 
 ROWS = [row for _, rows, _ in plot_final.PANELS for row in rows()]
 
@@ -42,7 +42,7 @@ def test_the_interval_rows_are_the_scorer_s_numbers_and_readings() -> None:
 def test_every_pass_fail_row_agrees_with_its_threshold() -> None:
     """'holds' exactly when the value (the low end of the interval, if any) is at or above the threshold."""
     judged = [row for row in ROWS if row.reading in ("holds", "fails")]
-    assert len(judged) == 17  # the other 11 rows carry the scorer's own words (formula better, equivalent, helps...)
+    assert len(judged) == 17  # the other 12 rows carry the scorer's own words (formula better, non-inferior...)
     for row in judged:
         (threshold,) = row.thresholds
         measured = row.interval[0] if row.interval else row.value
@@ -78,3 +78,11 @@ def test_the_m17_row_is_the_scorer_s_paired_difference() -> None:
     (plotted,) = [r for r in ROWS if r.claim == "C33"]
     assert (plotted.value, plotted.interval) == (float(row["value"]), (float(row["low_95"]), float(row["high_95"])))
     assert plotted.reading == row["reading"] == m17.loop_reading(*plotted.interval)
+
+
+def test_the_m18_row_is_the_benchmark_s_paired_difference_and_reading() -> None:
+    [bench] = [r for r in csv.DictReader((plot_final.DATA / "M18-benchmark.csv").open()) if r["group"] == "all families"]
+    (plotted,) = [r for r in ROWS if r.claim == "C36"]
+    assert (plotted.value, plotted.interval) == (float(bench["mean_diff"]), (float(bench["low_95"]), float(bench["high_95"])))
+    assert plotted.thresholds == (-m18.MARGIN,)
+    assert plotted.reading == bench["reading"] == ("non-inferior" if plotted.interval[0] >= -m18.MARGIN else "not shown")

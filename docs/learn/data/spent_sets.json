@@ -90,6 +90,24 @@
    "commit": "18e128d",
    "result_file": "eval/results/m17/extraction",
    "note": "prompt v2, qwen3:8b, 5 repeats"
+  },
+  "m18/general": {
+   "date": "2026-12-08",
+   "commit": "0c9fc29",
+   "result_file": "eval/results/m18/extraction/m18_general",
+   "note": "prompt v2, qwen3:8b (500a1f067a9f), 5 repeats, raw replies"
+  },
+  "m17/general/otel": {
+   "date": "2026-12-08",
+   "commit": "0c9fc29",
+   "result_file": "eval/results/m18/extraction/m17_general_otel",
+   "note": "prompt v2, otel-llm:8b-q4km (747ab3956f10), 5 repeats, raw replies"
+  },
+  "m18/general/otel": {
+   "date": "2026-12-08",
+   "commit": "0c9fc29",
+   "result_file": "eval/results/m18/extraction/m18_general_otel",
+   "note": "prompt v2, otel-llm:8b-q4km (747ab3956f10), 5 repeats, raw replies"
   }
  }
 }
