@@ -327,8 +327,8 @@
 
 % ---------------------------------------------------------------- §5.4 the varying channel (3GPP, via ETSI)
 % Checked 2026-12-08 on the PDF from etsi.org (cover; Table 7.4.1-1, UMa NLOS: shadow fading std 6 dB; Table 7.5-6
-% Part-1, UMa NLOS: correlation distance of SF 50 m). Note: sim/channel.py cites Table 7.5-6 for both values; the
-% 6 dB is in Table 7.4.1-1, which Table 7.5-6 points to.
+% Part-1, UMa NLOS: correlation distance of SF 50 m). sim/channel.py cites the same two tables (corrected
+% 2026-12-09; it cited Table 7.5-6 for both, which points to Table 7.4.1-1 for the 6 dB).
 @techreport{3gpp_tr_38901,
   author      = {{3GPP}},
   title       = {{5G; Study on channel model for frequencies from 0.5 to 100 GHz}},
@@ -341,8 +341,8 @@
 }
 
 % Checked 2026-12-08 on the PDF from etsi.org (cover; Annex A, clause A.1: Thr = alpha S(SNIR) between SNIR_MIN and
-% ThrMAX, S = log2(1 + SNIR); Table A.1, DL: alpha 0.6, SNIR_MIN -10 dB, ThrMAX 4.4 bps/Hz). sim/channel.py says
-% "Annex A.2"; the equations and Table A.1 are in A.1.
+% ThrMAX, S = log2(1 + SNIR); Table A.1, DL: alpha 0.6, SNIR_MIN -10 dB, ThrMAX 4.4 bps/Hz). sim/channel.py cites
+% clause A.1 (corrected 2026-12-09 from "Annex A.2").
 @techreport{3gpp_tr_36942,
   author      = {{3GPP}},
   title       = {{LTE; Evolved Universal Terrestrial Radio Access (E-UTRA); Radio Frequency (RF) system scenarios}},

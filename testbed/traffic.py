@@ -79,7 +79,7 @@ def iperf(name: str, rate: str, seconds: int, out: Path, segment: int = 0, deadl
 
     With stream (M10d's fix), iperf3 writes its events line by line (--json-stream) to the process's stdout instead of
     one JSON document to `out` at the end: the caller learns when the session really started sending (its "start"
-    event) and writes the document itself (`assemble`). On a slice with a long queue that can be 15-35 s after the
+    event) and writes the document itself (`assemble`). On a slice with a long queue that can be 7-33 s after the
     process started, because the session's control handshake waits in the same queue."""
     spec = SLICES[name]
     client = ["iperf3", "-c", EXT_DN_IP, "-p", str(spec["port"] + SEGMENT_PORT_STEP * segment), "-B", ue_ip(spec["container"]),

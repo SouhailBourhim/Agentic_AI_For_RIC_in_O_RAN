@@ -148,7 +148,7 @@ NVIDIA's open-source (Apache-2.0), GPU-accelerated Python library for simulating
 Today the M10 simulator profile draws each slice's channel before the run ([sim/channel.py](../sim/channel.py), [M10a](learn/M10a-varying-channel.md)):
 1. a mean SINR per UE;
 2. AR(1) shadowing (σ 6 dB, 50 m decorrelation, 3 or 30 km/h, from TR 38.901 UMa NLOS);
-3. the TR 36.942 A.2 Shannon mapping to b/s/Hz;
+3. the TR 36.942 A.1 Shannon mapping to b/s/Hz;
 4. normalised to a per-slice "rate per PRB" factor, second by second.
 
 That trace is the natural place to plug Sionna in, and nothing above it would change:

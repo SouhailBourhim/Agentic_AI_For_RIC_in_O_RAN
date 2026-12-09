@@ -9,7 +9,7 @@ Getting there took a gNB patch: stock OAI v3.0.0 shares this counter between UEs
 - **S1 (pre-registered H-d) holds.** LLM + RL on the measured demand meets the goal like it does on the oracle: 0.956 against 0.953, a gap of +0.003 against the 0.05 margin.
 
 Two findings came on the side:
-- **The oracle itself was wrong** for 15–35 s after a segment change on slices with long queues (the next iperf3 session starts late), and PDCP was right there.
+- **The oracle itself was wrong** for 7–23 s at a time after a segment change on slices with long queues (the next iperf3 session started 7–33 s late, and nothing was sent in between), and PDCP was right there.
 - **The "blind" mode (throughput as demand) didn't fail** on S1, against the expectation written first.
 
 ## 2. Where it sits in the architecture
@@ -135,7 +135,7 @@ Earlier in the same window, while the 30 s peak still held the surge, the same a
 - **The truth stays in `offered_load_mbps`; the measure gets its own column.** Scoring must not depend on the thing under test.
   - Rejected: replacing the oracle with the measure, because scoring would lose its reference.
   - We now know that reference is wrong for some seconds on saturated slices (§4). S1's score reads URLLC only, whose sessions start on time, so H-d is unaffected.
-  - Earlier testbed results that score eMBB or BE targets (M08d S3's first goal, the M09e instances with eMBB/BE targets) may count up to ~15–35 s per segment change as "offered but not served" when nothing was sent. That is a bias against every controller alike, not rescored (the results were registered as they are); it is logged in DECISIONS.
+  - Earlier testbed results that score eMBB or BE targets (M08d S3's first goal, the M09e instances with eMBB/BE targets) may count some 7–23 s per segment change (the gaps in the one run measured here) as "offered but not served" when nothing was sent. That is a bias against every controller alike, not rescored (the results were registered as they are); it is logged in DECISIONS.
 - **Whole Mb with the remainder carried, not fractional Mb.** OAI reports this measure as an integer in Mb, and any other consumer reads it that way. The carry removes the bias (stock truncation reads ~0.5 Mb/s low: 800 Mb instead of 840 over 100 s at 8.4 Mb/s, in a C test). It keeps the 1 Mb/s resolution, the steps visible in the figures.
   - Rejected: `real_val` in Mb, which changes the measure's type for every consumer.
 - **Arrivals, not demand.** PDCP counts what arrives; it doesn't know what is queued. The zero windows show the difference: the slice still has 15 s of backlog while arrivals are 0. A real controller would add the RLC buffer occupancy (`buffer_bytes`, which the simulator has and our KPM subscription doesn't report). Here the formula took "0 arriving" for "0 needed".

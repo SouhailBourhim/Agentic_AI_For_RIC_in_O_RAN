@@ -251,7 +251,7 @@ garde-fous déterministes, placés après le LLM et qui confrontent l'objectif a
   Figure `M09a-panels.png`.
 - **5.4 La cellule plus difficile** (M10a) :
   - masquage AR(1), σ = 6 dB, distance de décorrélation 50 m (TR 38.901, UMa NLOS) ;
-  - efficacité spectrale de Shannon atténuée (TR 36.942 annexe A.2, α = 0,6, plafond 4,4 b/s/Hz), normalisée.
+  - efficacité spectrale de Shannon atténuée (TR 36.942 annexe A, clause A.1, α = 0,6, plafond 4,4 b/s/Hz), normalisée.
 
   Ce que cela change : le débit par PRB varie d'une tranche à l'autre et dans le temps, donc la capacité réelle
   s'écarte de la capacité déclarée. Figure `M10a-channel.png`.
@@ -515,7 +515,7 @@ garde-fous déterministes, placés après le LLM et qui confrontent l'objectif a
     « demander », d'où une lecture par les erreurs silencieuses. Figure `M17-parse.png`.
   - **Partie B, non séparable (C33) :** paraphrase − modèle −0,010 [−0,029 ; 0,000] ; mêmes cibles, borne et durée
     37/37. Après coup : trois effets de formulation reproductibles (10/10), deux dans reflect et un dans parse.
-    Figure `M17-loop.png`.
+    Sans figure : le chapitre donne C33 dans le texte ; `M17-loop.png` reste dans la note M17.
 - **10.5 Des garde-fous déterministes** (M18, C34, C36, C37).
   - **Le jeu neuf :** 34 phrases (30 EN, 4 FR), garde-fous commités avant la collecte (`c63e654`), gel `0c9fc29`.
   - **A′, « les garde-fous aident » (C34) :** erreurs silencieuses 3 → 1 sur 32 (Wilson 3–24 % → 1–16 %), justes
@@ -736,7 +736,7 @@ l'attribution dans la légende.
 | 9.5 | `fig-cycle-etude` | schéma | le cycle d'une étude pré-enregistrée |
 | 10.2 | `M08b-extraction.png`, `M08b-scope.png` | résultat | l'extraction ; les tentatives hors périmètre |
 | 10.3 | `M09i-comparison.png` | résultat | modèle local contre modèle distant |
-| 10.4 | `M17-parse.png`, `M17-loop.png` | résultat | les issues sur des textes venus d'ailleurs ; la boucle |
+| 10.4 | `M17-parse.png` | résultat | les issues sur des textes venus d'ailleurs (la partie B est dans le texte) |
 | 10.5 | `M18-guards.png` | résultat | les garde-fous : erreurs silencieuses, banc |
 | 11.1 | `M09d-hypotheses.png` | résultat | P1 à P5 et leurs intervalles |
 | 11.3 | `M10c-h1.png` | résultat | RL contre formula_est |

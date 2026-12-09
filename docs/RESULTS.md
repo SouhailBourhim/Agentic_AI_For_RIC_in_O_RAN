@@ -160,7 +160,7 @@ comparison to a simulator calibrated against the testbed, with generated scenari
 - **M10a, the cell** ([note](learn/M10a-varying-channel.md)). Each slice's UE gets a radio channel:
   - mean SINR 8-18 dB (10-20 dB from cell revision 2);
   - shadowing σ 6 dB at 3 or 30 km/h (3GPP TR 38.901 UMa NLOS);
-  - the TR 36.942 A.2 mapping, normalised so the told 79 Mb/s stays the mean capacity.
+  - the TR 36.942 A.1 mapping, normalised so the told 79 Mb/s stays the mean capacity.
 
   Earlier runs replay byte for byte. Formula rev 4, sized on the told capacity, drops from 0.964 to 0.618 on the even F1a dev instances.
 - **M10b, fair executors and a go/stop gate** ([note](learn/M10b-fair-executors.md)). `formula_est` (rev 4 sized on each slice's measured rate, tuned within 3 logged revisions on even dev indices) is the best non-learned executor (0.715 at cell revision 2).
@@ -181,7 +181,7 @@ comparison to a simulator calibrated against the testbed, with generated scenari
   revision (PDCP read 31 Mb/s offered while 4 were served). S1, 3 repeats: LLM + RL met 0.956 on
   the measured demand against 0.953 on the iperf3 oracle (H-d, margin 0.05), the formula 0.960 on
   both; reaction 1–3 s slower. One scenario.
-- **The oracle itself was wrong** for 15–35 s after a segment change on slices with long queues
+- **The oracle itself was wrong** for 7–23 s at a time after a segment change on slices with long queues
   (the next iperf3 session starts late), and PDCP was right there. The traffic player now follows
   the real sessions: the offered rate is within tolerance of the measured demand on 98.9 % (eMBB),
   99.7 % (URLLC) and 99.4 % (BE) of ticks, against 90.7 % and 91.5 % on eMBB and BE before.

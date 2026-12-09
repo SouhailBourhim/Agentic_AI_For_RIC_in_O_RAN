@@ -202,8 +202,8 @@ class SentRates:
     """What each slice's iperf3 sessions are really sending, written to traffic_target whenever it changes (M10d).
 
     Until M10d, traffic_target took each segment's rate on the scenario's clock. But a session starts sending only once
-    its control handshake has crossed the slice's DL queue, 15-35 s late on a saturated slice, so the "offered" rate
-    was wrong for those seconds. Now a slice's rate is the sum of its sessions that are sending: from a session's
+    its control handshake has crossed the slice's DL queue, 7-33 s late on a saturated slice in M10d, so the "offered"
+    rate was wrong for those seconds. Now a slice's rate is the sum of its sessions that are sending: from a session's
     "start" event for its -t seconds, or until its process ends. Sessions of two segments can overlap."""
 
     def __init__(self, conn_path: str, run_id: str) -> None:

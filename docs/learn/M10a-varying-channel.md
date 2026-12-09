@@ -19,7 +19,7 @@ Why it exists: M09d and M09e showed that LLM + formula beats LLM + RL (0.929 aga
    - one innovation per second.
 
    Shadowing is an AR(1) process in dB with σ = 6 dB and a one-second correlation `ρ = exp(−v·1 s / 50 m)`. That gives 0.983 at 3 km/h (the shadowing lasts about a minute) and 0.846 at 30 km/h (about 6 s). The start is drawn from the stationary distribution, so every second has the same distribution.
-2. **SINR to spectral efficiency** ([`spectral_efficiency`, :44](../../sim/channel.py#L44)). This is the attenuated, truncated Shannon bound of 3GPP TR 36.942 Annex A.2: `0.6·log2(1 + SINR)`, 0 under −10 dB, at most 4.4 b/s/Hz (reached at 22 dB).
+2. **SINR to spectral efficiency** ([`spectral_efficiency`, :44](../../sim/channel.py#L44)). This is the attenuated, truncated Shannon bound of 3GPP TR 36.942 Annex A (clause A.1, Table A.1): `0.6·log2(1 + SINR)`, 0 under −10 dB, at most 4.4 b/s/Hz (reached at 22 dB).
 3. **Normalised to the told cell.** The efficiency is divided by `MEAN_EFFICIENCY_BPS_HZ = 2.6427` ([:41](../../sim/channel.py#L41)). That constant is its mean over every UE and every second, computed by quadrature; [a test](../../tests/test_m10a.py) recomputes it on a grid. The result is a **factor**: 1 on average over the ensemble, so the cell still carries the 79 Mb/s it is told on average. One run's UE can still sit at 0.63 or 1.36 for the whole run (5-95 %). The factor is *not* divided by each trace's own mean: that would use the future, and pull every slow UE back to 1.
 4. **Into the cell** ([sim/cell.py:144](../../sim/cell.py#L144)). `cap = share × C × efficiency`. With no channel, `efficiency` is 1.0, and `x × 1.0` is exact in floating point, which is why old runs stay bit-identical. The batch version used by the oracles takes a factor per slice ([:210](../../sim/cell.py#L210)).
 5. **The profile** ([eval/sim_profiles.py](../../eval/sim_profiles.py)). `testbed_cell("m10", seed)` is the m09 cell, with the same capacity draw on stream 9, so a seed's m10 run pairs with its m09 run. [`channel_of`, :56](../../eval/sim_profiles.py#L56) draws the seed's 420 s trace on stream `[seed, 10]`: 360 s of run plus the oracle's 60 s horizon. On every other profile it returns None.
@@ -62,7 +62,7 @@ uv run python -m eval.plot_m10a        # the two figures below, ~5 s
 
 How to read it:
 - **(a)** One run's three UEs, dev instance f1_00. The URLLC UE walks at 3 km/h near the gNB: slow, high, often at the cap. eMBB and best effort are at 30 km/h; their factor moves by half within a few seconds. The dashed line at 1.0 is what the verifier and every controller are told.
-- **(b)** Every second of 2,000 seeds: mean 1.000 by construction. The bar at 1.66 is the A.2 cap (4.4 b/s/Hz, LTE's highest rate), 8.7 % of the seconds. 0.02 % of seconds sit under −10 dB and carry nothing.
+- **(b)** Every second of 2,000 seeds: mean 1.000 by construction. The bar at 1.66 is the A.1 cap (4.4 b/s/Hz, LTE's highest rate), 8.7 % of the seconds. 0.02 % of seconds sit under −10 dB and carry nothing.
 - **(c)** Each UE's mean over its run, 5-95 % from 0.63 to 1.36. This is the part an online estimate can learn and a fixed "told 79" can't.
 
 ![M10a formula](img/M10a-formula.png)
@@ -79,7 +79,7 @@ This is an illustration: the formula is handed the stated target and bound at su
 |---|---|---|
 | One UE per slice | 2-3 UEs per slice with a scheduler inside each | The testbed has one UE per slice; about two more days; also non-linear inside a slice, which would mix two effects |
 | Shadowing only (AR(1) in dB, seconds scale) | Fast fading | At a 1 s tick fast fading averages out; what's left per second is shadowing and distance |
-| TR 36.942 A.2 with its LTE values (cap 4.4 b/s/Hz) | NR CQI table (256QAM up to 7.4 b/s/Hz) | A standard, citable, one-line mapping. With NR's cap the factor would almost never saturate; the A.2 cap keeps the upside bounded, as a real MCS table does |
+| TR 36.942 A.1 with its LTE values (cap 4.4 b/s/Hz) | NR CQI table (256QAM up to 7.4 b/s/Hz) | A standard, citable, one-line mapping. With NR's cap the factor would almost never saturate; the A.1 cap keeps the upside bounded, as a real MCS table does |
 | Normalised by the ensemble mean (told 79 = mean capacity) | Normalised per trace; or per-slice means equal | Per trace uses the future. Equal means would make "told 79" right per slice, the one case where an online estimate isn't needed |
 | Mean SINR uniform 8-18 dB, speeds 3 or 30 km/h | Wider ranges, more speeds | A first guess from usual macro-cell values, written down before any controller was run on it. M10b checks the cell isn't so hard that every controller fails (one logged revision allowed) |
 | No bursty heavy-tailed traffic | Pareto ON/OFF (α 1.5) on every slice | Infinite variance moves each instance's mean load far from what its family was designed for, and a result couldn't be attributed. F3 already has on/off load |
