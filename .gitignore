@@ -26,6 +26,12 @@ eval/results/
 *.log
 *.out
 *.toc
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.lot
 
 # OS / editors
 .DS_Store

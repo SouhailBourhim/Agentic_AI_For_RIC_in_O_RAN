@@ -1,0 +1,355 @@
+% References of the final report (docs/Rapport_final_plan.md, "Les références"). An entry goes in only after it has been
+% checked against the document itself (specification number and version, DOI or arXiv id); the comment above each
+% entry says when, how, and which clauses the report relies on. Nothing is cited from memory.
+
+% Checked 2026-12-08 on the PDF from etsi.org (cover, clauses 5.2, 5.3.1.2.3, 5.3.2). Used for the O-RAN control
+% loops in §2.1 and fig-oran: Non-RT RIC "intervals greater than 1 second" (5.3.1.2.3); Near-RT RIC "control loops
+% in the order of 10 ms - 1 s" (5.3.2); "control loops in the E2 Nodes can operate below 10 milliseconds (e.g. O-DU
+% radio scheduling)" and "the timing of these control loops is use case dependent" (5.2). V8.0.0 (2024-01,
+% O-RAN.WG1.OAD-R003-v08.00) has the same wording.
+@techreport{etsi_ts_103982_v14,
+  author      = {{ETSI}},
+  title       = {{Publicly Available Specification (PAS); O-RAN Architecture Description}},
+  institution = {ETSI},
+  type        = {ETSI TS},
+  number      = {103 982 V14.0.0 (O-RAN.WG1.TS.OAD-R004-v14.00)},
+  year        = {2026},
+  month       = mar,
+  url         = {https://www.etsi.org/deliver/etsi_ts/103900_103999/103982/14.00.00_60/ts_103982v140000p.pdf},
+}
+
+% Checked 2026-12-08 on the published version (page 1: volume, issue, first page 1376, DOI, "This work is licensed
+% under a Creative Commons Attribution 4.0 License"; last page 1411), from par.nsf.gov/servlets/purl/10488080.
+% Figures 4 (O-RAN architecture and interfaces) and 5 (inside the Near-RT RIC) are reproduced in §2.1 under CC BY 4.0;
+% see docs/report/figures/external/README.md. The arXiv preprint 2202.01032 has arXiv's non-exclusive licence only.
+% Also read for the text of §2.1 (same PDF, re-checked 2026-12-08, sha256 9dde3f90...): the near-RT RIC runs
+% applications called xApps; the non-RT RIC / SMO reaches it through the A1 and O1 interfaces (Fig. 4); E2 (p. 1385,
+% Fig. 8): E2 setup with the node's RAN functions, E2SMs carried as E2AP payload, the report service (RIC Indication
+% after an xApp's subscription, with a periodicity), the control service (RIC Control Request / Acknowledge), E2SM KPM.
+@article{polese2023understanding,
+  author  = {Polese, Michele and Bonati, Leonardo and D'Oro, Salvatore and Basagni, Stefano and Melodia, Tommaso},
+  title   = {Understanding {O-RAN}: Architecture, Interfaces, Algorithms, Security, and Research Challenges},
+  journal = {IEEE Communications Surveys \& Tutorials},
+  volume  = {25},
+  number  = {2},
+  pages   = {1376--1411},
+  year    = {2023},
+  doi     = {10.1109/COMST.2023.3239220},
+}
+
+% Checked 2026-12-08 on the source file at that commit (the Mermaid block of the page; the same in every version,
+% 2024-11-05 to 2026-07-28, the latest) and on the repository's LICENSE. The block's lines date from 2025-07-25 and
+% 2025-12-17 (blame), before the move to Apache-2.0 / CC BY 4.0 on 2026-01-05, so the diagram is under MIT. It is
+% reproduced in §2.4; see docs/report/figures/external/README.md.
+@misc{mcp_docs_architecture,
+  author       = {{Model Context Protocol}},
+  title        = {Architecture overview},
+  howpublished = {Documentation, version 2026-07-28, file docs/docs/2026-07-28/learn/architecture.mdx, commit b7a22b5},
+  year         = {2026},
+  url          = {https://github.com/modelcontextprotocol/modelcontextprotocol/blob/b7a22b5b15a5db59de002a08699091e0808b7784/docs/docs/2026-07-28/learn/architecture.mdx},
+}
+
+% Checked 2026-12-08 on the repository: README and fig/4.png of branch master at that commit (the file was added by
+% the "release 1.0.0" commit 933ed967, 2022-10-21, and is byte-identical at both), LICENSE = OAI Public License v1.1.
+% The KPM xApp's sequence diagram is reproduced in §8.2. The testbed builds v3.0.0 from github.com/duranta-project/flexric
+% (code CSSL v1.0, documentation CC BY 4.0); that version's README no longer has the diagram.
+@misc{flexric_readme_v1,
+  author       = {{Mosaic5G, EURECOM}},
+  title        = {{FlexRIC} {README}: the {KPM} monitoring {xApp}'s sequence diagram},
+  howpublished = {GitLab repository mosaic5g/flexric, branch master, commit 1f04cc5, file fig/4.png},
+  year         = {2022},
+  url          = {https://gitlab.eurecom.fr/mosaic5g/flexric/-/blob/1f04cc558ebc8da9de6a620762bc02f5db4ecb4a/fig/4.png},
+}
+
+% ---------------------------------------------------------------- §2.2 slicing (3GPP, via ETSI)
+% Checked 2026-12-08 on the PDF from etsi.org (cover; clause 5.15.2.2, Table 5.15.2.2-1 "Standardised SST values":
+% eMBB 1, URLLC 2). Used in §2.2 for S-NSSAI = SST + SD, and the testbed's three S-NSSAIs.
+@techreport{3gpp_ts_23501,
+  author      = {{3GPP}},
+  title       = {{5G; System architecture for the 5G System (5GS)}},
+  institution = {ETSI},
+  type        = {3GPP TS},
+  number      = {23.501 version 19.9.0 Release 19 (ETSI TS 123 501 V19.9.0)},
+  year        = {2026},
+  month       = oct,
+  url         = {https://www.etsi.org/deliver/etsi_ts/123500_123599/123501/19.09.00_60/ts_123501v190900p.pdf},
+}
+
+% Checked 2026-12-08 on the PDF from etsi.org (cover; clause 4.3.36 RRMPolicyRatio: rRMPolicyMaxRatio,
+% rRMPolicyMinRatio, rRMPolicyDedicatedRatio; shared, prioritized and dedicated resources). Used in §2.2.
+@techreport{3gpp_ts_28541,
+  author      = {{3GPP}},
+  title       = {{5G; Management and orchestration; 5G Network Resource Model (NRM); Stage 2 and stage 3}},
+  institution = {ETSI},
+  type        = {3GPP TS},
+  number      = {28.541 version 19.8.0 Release 19 (ETSI TS 128 541 V19.8.0)},
+  year        = {2026},
+  month       = aug,
+  url         = {https://www.etsi.org/deliver/etsi_ts/128500_128599/128541/19.08.00_60/ts_128541v190800p.pdf},
+}
+
+% ---------------------------------------------------------------- §2.1 and §2.2: the RIC and the RAN software
+% Checked 2026-12-08 on Crossref (title, subtitle, venue, pages, DOI).
+@inproceedings{schmidt2021flexric,
+  author    = {Schmidt, Robert and Irazabal, Mikel and Nikaein, Navid},
+  title     = {{FlexRIC}: an {SDK} for next-generation {SD-RANs}},
+  booktitle = {Proceedings of the 17th International Conference on emerging Networking EXperiments and Technologies (CoNEXT '21)},
+  pages     = {411--425},
+  year      = {2021},
+  doi       = {10.1145/3485983.3494870},
+}
+
+% Checked 2026-12-08 on Crossref (title, subtitle, journal, volume, issue, pages, DOI).
+@article{nikaein2014oai,
+  author  = {Nikaein, Navid and Marina, Mahesh K. and Manickam, Saravana and Dawson, Alex and Knopp, Raymond and Bonnet, Christian},
+  title   = {{OpenAirInterface}: A Flexible Platform for {5G} Research},
+  journal = {ACM SIGCOMM Computer Communication Review},
+  volume  = {44},
+  number  = {5},
+  pages   = {33--38},
+  year    = {2014},
+  doi     = {10.1145/2677046.2677053},
+}
+
+% Checked 2026-12-08 on arXiv (title, authors; comment "Submitted for publication to the IEEE"). Cited as the preprint.
+% Abstract read: three xApps for DRL-based control of RAN slicing, scheduling and online training, evaluated on the
+% Colosseum emulator (7 base stations, 42 users) and on the Arena testbed. Used in §2.3.
+@misc{polese2021coloran,
+  author       = {Polese, Michele and Bonati, Leonardo and D'Oro, Salvatore and Basagni, Stefano and Melodia, Tommaso},
+  title        = {{ColO-RAN}: Developing Machine Learning-based {xApps} for {Open RAN} Closed-loop Control on Programmable Experimental Platforms},
+  howpublished = {arXiv:2112.09559},
+  year         = {2021},
+}
+
+% Checked 2026-12-08 on arXiv (title, authors, comment "Paper accepted at IEEE BigData 2021"). Abstract read: resource
+% allocation for network slicing formulated as a constrained MDP, solved by constrained RL. Used in §2.3.
+@inproceedings{liu2021clara,
+  author    = {Liu, Yongshuai and Ding, Jiaxin and Zhang, Zhi-Li and Liu, Xin},
+  title     = {{CLARA}: A Constrained Reinforcement Learning Based Resource Allocation Framework for Network Slicing},
+  booktitle = {IEEE International Conference on Big Data (BigData)},
+  year      = {2021},
+  note      = {arXiv:2111.08397},
+}
+
+% ---------------------------------------------------------------- §2.3 reinforcement learning
+% Each checked 2026-12-08 on arXiv (title, authors, date; the venue only where the arXiv comment states it) and on
+% huggingface.co/papers (same title and authors).
+@misc{lillicrap2015ddpg,
+  author       = {Lillicrap, Timothy P. and Hunt, Jonathan J. and Pritzel, Alexander and Heess, Nicolas and Erez, Tom and Tassa, Yuval and Silver, David and Wierstra, Daan},
+  title        = {Continuous control with deep reinforcement learning},
+  howpublished = {arXiv:1509.02971},
+  year         = {2015},
+}
+
+% arXiv comment: "Accepted at ICML 2018".
+@inproceedings{fujimoto2018td3,
+  author    = {Fujimoto, Scott and van Hoof, Herke and Meger, David},
+  title     = {Addressing Function Approximation Error in Actor-Critic Methods},
+  booktitle = {International Conference on Machine Learning (ICML)},
+  year      = {2018},
+  note      = {arXiv:1802.09477},
+}
+
+% arXiv comment: "ICML 2018".
+@inproceedings{haarnoja2018sac,
+  author    = {Haarnoja, Tuomas and Zhou, Aurick and Abbeel, Pieter and Levine, Sergey},
+  title     = {Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor},
+  booktitle = {International Conference on Machine Learning (ICML)},
+  year      = {2018},
+  note      = {arXiv:1801.01290},
+}
+
+@misc{kuznetsov2020tqc,
+  author       = {Kuznetsov, Arsenii and Shvechikov, Pavel and Grishin, Alexander and Vetrov, Dmitry},
+  title        = {Controlling Overestimation Bias with Truncated Mixture of Continuous Distributional Quantile Critics},
+  howpublished = {arXiv:2005.04269},
+  year         = {2020},
+}
+
+% arXiv comment: "Published at ICLR 2024".
+@inproceedings{bhatt2024crossq,
+  author    = {Bhatt, Aditya and Palenicek, Daniel and Belousov, Boris and Argus, Max and Amiranashvili, Artemij and Brox, Thomas and Peters, Jan},
+  title     = {{CrossQ}: Batch Normalization in Deep Reinforcement Learning for Greater Sample Efficiency and Simplicity},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2024},
+  note      = {arXiv:1902.05605},
+}
+
+@misc{schulman2017ppo,
+  author       = {Schulman, John and Wolski, Filip and Dhariwal, Prafulla and Radford, Alec and Klimov, Oleg},
+  title        = {Proximal Policy Optimization Algorithms},
+  howpublished = {arXiv:1707.06347},
+  year         = {2017},
+}
+
+% Checked 2026-12-08 on proceedings.mlr.press (volume 37, pages 1312-1320).
+@inproceedings{schaul2015uvfa,
+  author    = {Schaul, Tom and Horgan, Daniel and Gregor, Karol and Silver, David},
+  title     = {Universal Value Function Approximators},
+  booktitle = {Proceedings of the 32nd International Conference on Machine Learning (ICML)},
+  series    = {PMLR},
+  volume    = {37},
+  pages     = {1312--1320},
+  year      = {2015},
+}
+
+@misc{andrychowicz2017her,
+  author       = {Andrychowicz, Marcin and Wolski, Filip and Ray, Alex and Schneider, Jonas and Fong, Rachel and Welinder, Peter and McGrew, Bob and Tobin, Josh and Abbeel, Pieter and Zaremba, Wojciech},
+  title        = {Hindsight Experience Replay},
+  howpublished = {arXiv:1707.01495},
+  year         = {2017},
+}
+
+% Checked 2026-12-08 on jmlr.org (volume 22, paper 268).
+@article{raffin2021sb3,
+  author  = {Raffin, Antonin and Hill, Ashley and Gleave, Adam and Kanervisto, Anssi and Ernestus, Maximilian and Dormann, Noah},
+  title   = {{Stable-Baselines3}: Reliable Reinforcement Learning Implementations},
+  journal = {Journal of Machine Learning Research},
+  volume  = {22},
+  number  = {268},
+  year    = {2021},
+}
+
+% ---------------------------------------------------------------- §2.4 intents, LLM agents, telecom LLMs
+% Checked 2026-12-08 on rfc-editor.org (title, authors, October 2022, Informational, DOI).
+@misc{rfc9315,
+  author       = {Clemm, Alexander and Ciavaglia, Laurent and Granville, Lisandro Zambenedetti and Tantsura, Jeff},
+  title        = {Intent-Based Networking -- Concepts and Definitions},
+  howpublished = {RFC 9315},
+  year         = {2022},
+  month        = oct,
+  doi          = {10.17487/RFC9315},
+}
+
+% Checked 2026-12-08 on arXiv (title, authors; v3 is the ICLR camera-ready version).
+@inproceedings{yao2023react,
+  author    = {Yao, Shunyu and Zhao, Jeffrey and Yu, Dian and Du, Nan and Shafran, Izhak and Narasimhan, Karthik and Cao, Yuan},
+  title     = {{ReAct}: Synergizing Reasoning and Acting in Language Models},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2023},
+  note      = {arXiv:2210.03629},
+}
+
+% Checked 2026-12-08 on arXiv (title, authors, 2025). The base model of the project's qwen3:8b.
+@misc{qwen3,
+  author       = {{Qwen Team}},
+  title        = {{Qwen3} Technical Report},
+  howpublished = {arXiv:2505.09388},
+  year         = {2025},
+}
+
+% Checked 2026-12-08 on arXiv (title, authors; the title's spelling "Specfic" is the original's).
+@misc{zou2024telecomgpt,
+  author       = {Zou, Hang and Zhao, Qiyang and Tian, Yu and Bariah, Lina and Bader, Faouzi and Lestable, Thierry and Debbah, Merouane},
+  title        = {{TelecomGPT}: A Framework to Build Telecom-Specfic Large Language Models},
+  howpublished = {arXiv:2407.09424},
+  year         = {2024},
+}
+
+% Checked 2026-12-08 on arXiv (title, authors, abstract).
+@misc{gajjar2024oranbench,
+  author       = {Gajjar, Pranshav and Shah, Vijay K.},
+  title        = {{ORAN-Bench-13K}: An Open Source Benchmark for Assessing {LLMs} in {Open Radio Access Networks}},
+  howpublished = {arXiv:2407.06245},
+  year         = {2024},
+}
+
+% Checked 2026-12-08 on the model card at that revision (base model Qwen/Qwen3-8B, 8.2B parameters, full-parameter
+% fine-tuning on the OTel-LLM dataset, licence Apache-2.0) and on the organisation page (full name AT&T, verified).
+% The model measured in M18 (§10.6).
+@misc{otel_llm_8b,
+  author       = {{AT\&T}},
+  title        = {{OTel-LLM-8.2B-IT}},
+  howpublished = {Hugging Face, model att/OTel-LLM-8.2B-IT, revision 558925f},
+  year         = {2026},
+  url          = {https://huggingface.co/att/OTel-LLM-8.2B-IT},
+}
+
+% Checked 2026-12-08 on arXiv (title, authors).
+@misc{greshake2023injection,
+  author       = {Greshake, Kai and Abdelnabi, Sahar and Mishra, Shailesh and Endres, Christoph and Holz, Thorsten and Fritz, Mario},
+  title        = {Not what you've signed up for: Compromising Real-World {LLM}-Integrated Applications with Indirect Prompt Injection},
+  howpublished = {arXiv:2302.12173},
+  year         = {2023},
+}
+
+% ---------------------------------------------------------------- §2.5 safety
+% Checked 2026-12-08 on arXiv (title, authors).
+@misc{alshiekh2017shielding,
+  author       = {Alshiekh, Mohammed and Bloem, Roderick and Ehlers, R{\"u}diger and K{\"o}nighofer, Bettina and Niekum, Scott and Topcu, Ufuk},
+  title        = {Safe Reinforcement Learning via Shielding},
+  howpublished = {arXiv:1708.08611},
+  year         = {2017},
+}
+
+% Checked 2026-12-08 on Crossref (title, journal, volume, issue, pages, DOI).
+@article{sha2001simplex,
+  author  = {Sha, Lui},
+  title   = {Using simplicity to control complexity},
+  journal = {IEEE Software},
+  volume  = {18},
+  number  = {4},
+  pages   = {20--28},
+  year    = {2001},
+  doi     = {10.1109/MS.2001.936213},
+}
+
+% Checked 2026-12-08 on arXiv (title, authors, comment "Accepted at EMNLP 2023 Main Conference").
+@inproceedings{geng2023grammar,
+  author    = {Geng, Saibo and Josifoski, Martin and Peyrard, Maxime and West, Robert},
+  title     = {Grammar-Constrained Decoding for Structured {NLP} Tasks without Finetuning},
+  booktitle = {Conference on Empirical Methods in Natural Language Processing (EMNLP)},
+  year      = {2023},
+  note      = {arXiv:2305.13971},
+}
+
+% ---------------------------------------------------------------- §2.6 positioning (recent preprints)
+% Checked 2026-12-08 on arXiv (title, authors, v2, abstract; "Jev" is in the arXiv title as given). Used in §2.6 for the interpretation latency of LLMs
+% against the 1 s budget of the Near-RT RIC (abstract: median 0.286 to 2.35 s; two hosted LLMs meet 1 s on 17.9 %
+% and 0 % of calls).
+@misc{li2026intentric,
+  author       = {Li, Delong and Wang, Xu and Gong, Haochen and Lang, Rui and Yu, Guangsheng},
+  title        = {Intent Interpretation at {RIC} Timescales: Jev Decision Models versus Large Language Models in {6G} {Open RAN}},
+  howpublished = {arXiv:2609.23136},
+  year         = {2026},
+}
+
+% Checked 2026-12-08 on arXiv (title, authors, abstract). Used in §2.6: deep RL can adapt but keeps its allocation
+% rules in network weights; the goal is a controller whose logic stays readable and editable. An LLM evolves slicing
+% controllers offline as compact Python programs; the selected program runs unchanged in the control path (POWDER
+% testbed). The paper does not compare its controllers with ours; §2.6 only relates the two arguments.
+@misc{tarzjani2026evolving,
+  author       = {Dehghan Tarzjani, Faezeh and Krishnamachari, Bhaskar},
+  title        = {Evolving Inspectable {O-RAN} Slicing {xApps} with {LLMs}},
+  howpublished = {arXiv:2609.27337},
+  year         = {2026},
+}
+
+% ---------------------------------------------------------------- §5.4 the varying channel (3GPP, via ETSI)
+% Checked 2026-12-08 on the PDF from etsi.org (cover; Table 7.4.1-1, UMa NLOS: shadow fading std 6 dB; Table 7.5-6
+% Part-1, UMa NLOS: correlation distance of SF 50 m). Note: sim/channel.py cites Table 7.5-6 for both values; the
+% 6 dB is in Table 7.4.1-1, which Table 7.5-6 points to.
+@techreport{3gpp_tr_38901,
+  author      = {{3GPP}},
+  title       = {{5G; Study on channel model for frequencies from 0.5 to 100 GHz}},
+  institution = {ETSI},
+  type        = {3GPP TR},
+  number      = {38.901 version 19.5.0 Release 19 (ETSI TR 138 901 V19.5.0)},
+  year        = {2026},
+  month       = sep,
+  url         = {https://www.etsi.org/deliver/etsi_tr/138900_138999/138901/19.05.00_60/tr_138901v190500p.pdf},
+}
+
+% Checked 2026-12-08 on the PDF from etsi.org (cover; Annex A, clause A.1: Thr = alpha S(SNIR) between SNIR_MIN and
+% ThrMAX, S = log2(1 + SNIR); Table A.1, DL: alpha 0.6, SNIR_MIN -10 dB, ThrMAX 4.4 bps/Hz). sim/channel.py says
+% "Annex A.2"; the equations and Table A.1 are in A.1.
+@techreport{3gpp_tr_36942,
+  author      = {{3GPP}},
+  title       = {{LTE; Evolved Universal Terrestrial Radio Access (E-UTRA); Radio Frequency (RF) system scenarios}},
+  institution = {ETSI},
+  type        = {3GPP TR},
+  number      = {36.942 version 19.0.0 Release 19 (ETSI TR 136 942 V19.0.0)},
+  year        = {2025},
+  month       = oct,
+  url         = {https://www.etsi.org/deliver/etsi_tr/136900_136999/136942/19.00.00_60/tr_136942v190000p.pdf},
+}

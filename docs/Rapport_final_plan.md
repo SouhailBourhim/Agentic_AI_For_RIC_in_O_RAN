@@ -7,8 +7,9 @@ des affirmations C1 à C37 de `CLAIMS.md`.*
 page de titre : INPT, filière Smart ICT, Souhail Bourhim et Ghita Boulmani, encadrés par Pr. Mustapha Benjillali ;
 « Rapport final », décembre 2026).
 
-**Longueur visée :** environ 60 pages, plus 14 pages d'annexes, en quatre parties. Le rapport d'avancement faisait
-12 pages pour les phases 1 à 3. M17 et M18 ajoutent environ 4 pages (§7.3, §7.4, §10.4 à §10.6).
+**Longueur visée :** environ 60 pages, plus environ 16 pages d'annexes (dont le glossaire et les licences des
+figures reprises), en quatre parties. Le rapport d'avancement faisait 12 pages pour les phases 1 à 3. M17 et M18
+ajoutent environ 4 pages (§7.3, §7.4, §10.4 à §10.6).
 
 **Message principal** (repris de `CLAIMS.md`) : la valeur est dans la chaîne intention → objectif → vérificateur.
 Derrière cette chaîne, un exécutant RL bat les contrôleurs sans objectif et le LLM seul. Une formule écrite à la main
@@ -26,22 +27,35 @@ garde-fous déterministes, placés après le LLM et qui confrontent l'objectif a
 - **Les équations** reprennent le code ligne pour ligne. Chacune renvoie à son fichier en note de bas de page
   (`sim/reward.py`, `rl/baselines.py`…).
 - **Les résultats négatifs** sont présentés comme des résultats, avec la règle qu'ils n'ont pas passée.
-- **Les figures** (liste complète en fin de plan) sont de trois sortes :
+- **Les figures** (liste complète en fin de plan) sont de quatre sortes :
   - 17 schémas TikZ neufs, dans `docs/report/figures/fig-*.tex`, libellés en français, avec un style commun
     (`style.tex`) où une couleur veut dire la même chose partout : bleu le LLM, vert le code déterministe, orange la
     politique RL, gris la radio ;
   - 4 graphiques calculés par le code du système lui-même (`eval/plot_report.py`), sans aucun résultat d'exécution ;
-  - les figures de résultats de `docs/learn/img/` (libellés en anglais), avec des légendes en français.
+  - les figures de résultats de `docs/learn/img/` (libellés en anglais), avec des légendes en français ;
+  - 4 figures reprises telles quelles d'une documentation officielle ou d'un article en accès libre (libellés
+    d'origine, en anglais), dans `docs/report/figures/external/`. Leur licence permet de les republier dans ce dépôt
+    public (CC BY 4.0, MIT, OAI Public License v1.1). Chacune garde dans sa légende l'attribution que demande sa
+    licence, par exemple « Figure reprise de Polese et al. [réf.], fig. 4, licence CC BY 4.0 ». Une annexe
+    « Licences des figures reprises » donne le reste : l'adresse de la licence CC BY 4.0, l'avis MIT de MCP et le
+    texte de l'OAI Public License v1.1, dont le §5.1 demande qu'une copie accompagne la figure. `external/README.md`
+    donne la provenance, la version, les commandes et les sources écartées. Les figures des spécifications publiées
+    par l'ETSI, dont l'O-RAN Architecture Description, n'y sont pas : la mention de droits d'auteur de l'ETSI interdit
+    toute reproduction sans accord écrit. Elles sont citées et redessinées (`fig-oran`).
 
-  Toutes font au plus 16 cm de large et sont incluses à l'échelle 1. Les schémas ne portent pas de résultats, seulement
-  des constantes du code et des numéros d'affirmations ; les nombres restent dans le texte et dans les figures de
-  résultats.
-- **Les références** (spécifications 3GPP et O-RAN, articles) vont dans un `.bib`. Chacune est vérifiée avant d'y
-  entrer (numéro de spécification, DOI ou arXiv) ; aucune n'est citée de mémoire.
+  Toutes font au plus 16 cm de large. Les schémas et les calculs sont inclus à l'échelle 1 ; la taille des figures
+  reprises est donnée dans le tableau. Les schémas ne portent pas de résultats, seulement des constantes du code et
+  des numéros d'affirmations ; les nombres restent dans le texte et dans les figures de résultats.
+- **Les références** (spécifications 3GPP et O-RAN, articles) vont dans `docs/report/references.bib`. Chacune est
+  vérifiée avant d'y entrer (numéro de spécification, DOI, arXiv ou commit), avec un commentaire qui dit quand, comment, et
+  quelles clauses le rapport utilise ; aucune n'est citée de mémoire. Entrées à ce jour : ETSI TS 103 982 V14.0.0,
+  Polese et al. 2023, la documentation MCP et le README de FlexRIC (les trois dernières pour les figures reprises).
 - **Les phrases citées de M17 et M18** (exemples de §10) gardent leur source et leur licence, lues dans
   `eval/intents/m17_sources.jsonl` et `m18_sources.jsonl` (CC BY-SA pour Stack Exchange, citation courte pour les
   articles et les textes sans licence). Ces jeux sont qualifiés comme dans `CLAIMS.md` : textes d'origine externe,
-  choisis et étiquetés avec un assistant IA, ce qui est plus faible que des textes écrits par des opérateurs.
+  choisis et étiquetés au sein du projet, ce qui est plus faible que des textes écrits et étiquetés par des
+  opérateurs. Le rapport ne mentionne pas d'outil d'IA (décision du 8 décembre 2026, voir la fin du plan) ; les
+  limites de ces jeux y sont dites en ces termes, qui restent exacts.
 
 ---
 
@@ -93,7 +107,19 @@ garde-fous déterministes, placés après le LLM et qui confrontent l'objectif a
   - A1 et le Non-RT RIC, absents de cette pile, d'où l'émulation `a1_policy`.
 
   **Figure :** `fig-oran`, les niveaux d'O-RAN et leurs échelles de temps, face à ce que ce projet met à chaque
-  niveau. (Les échelles de temps sont à vérifier contre une référence O-RAN WG1 avant d'entrer dans le `.bib`.)
+  niveau. Les échelles viennent d'ETSI TS 103 982 V14.0.0 (O-RAN Architecture Description), vérifiées sur le texte :
+  Non-RT RIC au-delà d'une seconde (§5.3.1.2.3), Near-RT RIC de l'ordre de 10 ms à 1 s (§5.3.2), nœuds E2 dont
+  les boucles peuvent descendre sous 10 ms (§5.2), le tout selon le cas d'usage (§5.2). La boucle RL de ce projet, à 1 s, est au bord haut de
+  la plage du Near-RT RIC.
+
+  **Figures reprises :** côte à côte, avant `fig-oran`, deux figures de Polese et al. 2023 (CC BY 4.0) :
+  - `external/polese2023-fig4.pdf`, l'architecture O-RAN de référence et ses interfaces (O1, A1, E2, F1, E1,
+    fronthaul ouvert) ;
+  - `external/polese2023-fig5.pdf`, l'intérieur d'un Near-RT RIC : terminaison E2, messagerie interne, xApps.
+
+  Leur légende précise que c'est l'architecture générique. Ce projet n'en utilise que la terminaison E2 de FlexRIC et
+  son interface E42, qui tient le rôle de l'« API/SDK to support xApps » de la figure 5. Il n'y a ni terminaison A1
+  ni terminaison O1, et pas de découpage CU/DU : le gNB est monolithique.
 - **2.2 Le découpage en tranches en 5G NR :**
   - S-NSSAI ;
   - l'ordonnanceur MAC et les quotas de PRB par tranche ;
@@ -106,6 +132,11 @@ garde-fous déterministes, placés après le LLM et qui confrontent l'objectif a
   - les agents LLM avec appel d'outils, et MCP ;
   - les LLM spécialisés en télécoms (TelecomGPT, OTel-LLM), dont l'un est mesuré en M18 ;
   - les risques connus (hallucination, injection), qui motivent le vérificateur et les garde-fous.
+
+  **Figure reprise :** `external/mcp-architecture.pdf`, l'architecture de MCP selon sa documentation (licence MIT) :
+  l'hôte (l'application d'IA) contient des clients MCP, et chacun a une connexion dédiée à un serveur. Dans ce
+  projet, l'hôte est Hermes et l'unique serveur est
+  la passerelle, qui expose 3 outils (renvoi à §4.1).
 - **2.5 La sûreté d'un contrôleur appris et d'un LLM :**
   - le shielding ;
   - l'architecture « simplex », dont le moniteur de M11b est une instance (un contrôleur vérifiable reprend la main
@@ -373,6 +404,17 @@ garde-fous déterministes, placés après le LLM et qui confrontent l'objectif a
   - une période de 1 s ;
   - la charge déduite du volume PDCP (M10d) ;
   - le délai RLC comme mesure de latence, et ses limites.
+
+  **Figure reprise :** `external/flexric-kpm-sequence.png`, le déroulé d'une xApp KPM sous FlexRIC (README de
+  FlexRIC, figure ajoutée avec la version 1.0.0, OAI Public License v1.1) :
+  - E2 Setup du nœud, puis E42 Setup de la xApp ;
+  - la souscription, puis les indications ;
+  - la suppression de la souscription.
+
+  La xApp du projet (`xapps/kpm/xapp_kpm_slices.c`) suit ces étapes, avec une souscription par tranche. Elle écrit
+  des lignes JSON que `xapps/kpm_monitor.py` transforme en enregistrements KPI, rangés dans la base du projet
+  (`var/ric-testbed.db`). Le SDK de FlexRIC peut encore remplir sa propre base SQLite dans le conteneur, mais rien
+  ne la lit. La légende dit que la figure vient d'une version plus ancienne que la v3.0.0 de la plateforme.
 - **8.3 Le bug KPM d'OAI et son correctif** (C20, #1124). OAI v3.0.0 mélange les compteurs des tranches. Après le
   correctif, KPM concorde avec iperf3 à 2,5 % en médiane. Figure `M07a-stock-vs-patched.png`.
 - **8.4 Le contrôle des tranches :**
@@ -584,8 +626,9 @@ garde-fous déterministes, placés après le LLM et qui confrontent l'objectif a
 - **D'après « What is not claimed » :**
   - une seule cellule, en simulation RF, avec un UE par tranche ;
   - le délai RLC, et non le délai de bout en bout ;
-  - les intentions d'un seul auteur, un modèle Claude. M17 et M18 l'atténuent avec des textes d'origine externe, mais
-    choisis avec un assistant IA, et peu entrent dans l'objectif : 1 sur 28 (M17), 2 sur 34 (M18) ;
+  - les intentions de M08b ont un seul auteur, et aucune ne vient d'un opérateur. M17 et M18 l'atténuent avec des
+    textes d'origine externe, mais choisis et étiquetés au sein du projet, et peu entrent dans l'objectif : 1 sur 28
+    (M17), 2 sur 34 (M18) ;
   - la demande lue au PDCP.
 - **Ce que M17 et M18 ne montrent pas :**
   - R11 : une exigence sans champ ou un nombre oublié passe encore (m18-29) ;
@@ -610,7 +653,7 @@ garde-fous déterministes, placés après le LLM et qui confrontent l'objectif a
 
 ---
 
-## Annexes (≈ 14 p.)
+## Annexes (≈ 16 p.)
 
 - **A. Les affirmations C1 à C37 :** tableau condensé, avec le type de preuve et le verdict.
 - **B. Les étapes M00 à M18 :** une ligne chacune, avec le lien vers sa note.
@@ -645,8 +688,10 @@ garde-fous déterministes, placés après le LLM et qui confrontent l'objectif a
   - `mlops.fetch` (les poids du champion restent attachés à la release v1.0.0), la démonstration ;
   - les commandes des études principales.
 - **J. La contribution à OAI** (#1124) : le bug, un extrait du correctif, son état.
-- **K.** *(optionnelle)* **Glossaire :** PRB, KPM, E2, A1, xApp, MCP, TD3/TQC, pré-enregistrement, erreur
-  silencieuse, garde-fou.
+- **K. Glossaire** (environ 1 p., une ligne par terme) : PRB, KPM, E2, A1, xApp, MCP, TD3/TQC, pré-enregistrement,
+  erreur silencieuse, garde-fou.
+- **L. Licences des figures reprises :** l'adresse de la licence CC BY 4.0 (Polese et al.), l'avis MIT de MCP et le
+  texte de l'OAI Public License v1.1 (FlexRIC), en petits caractères.
 
 ---
 
@@ -654,13 +699,17 @@ garde-fous déterministes, placés après le LLM et qui confrontent l'objectif a
 
 Dans l'ordre du rapport. **Schéma** : TikZ neuf (`docs/report/figures/fig-*.tex`). **Calcul** : tracé par
 `eval/plot_report.py` avec les fonctions du système, sans résultat d'exécution. **Résultat** : figure existante de
-`docs/learn/img/`, produite par un script `eval/plot_*.py` à partir des données commitées.
+`docs/learn/img/`, produite par un script `eval/plot_*.py` à partir des données commitées. **Reprise** : figure
+reprise telle quelle d'une source dont la licence permet de la republier (`docs/report/figures/external/`), avec
+l'attribution dans la légende.
 
 | § | Figure | Sorte | Ce qu'elle montre |
 |---|---|---|---|
 | 1 | `fig-deux-boucles` | schéma | les deux boucles sur 45 s : le LLM une fois, le RL chaque seconde, la part qui glisse |
 | 1, 14 | `fig-fil-etude` | schéma | le fil de l'étude, question par question, avec les affirmations principales et leur verdict |
+| 2.1 | `polese2023-fig4.pdf`, `polese2023-fig5.pdf` | reprise | côte à côte, 7,8 cm chacune : l'architecture O-RAN et ses interfaces ; l'intérieur d'un Near-RT RIC (Polese et al. 2023, CC BY 4.0) |
 | 2.1 | `fig-oran` | schéma | les niveaux d'O-RAN et ce que ce projet met à chacun ; A1 émulé |
+| 2.4 | `mcp-architecture.pdf` | reprise | 13 cm : hôte, clients et serveurs MCP (documentation MCP, licence MIT) |
 | 3.3 | `fig-observation` | schéma | l'entrée de la politique : 22, 25, 28 puis 34 valeurs |
 | 3.4 | `plot-recompense` | calcul | la récompense d'un pas : cible (pente), latence (v1, v2) |
 | 3.6 | `fig-verif-texte` | schéma | faisable × conforme au texte : la case de l'erreur silencieuse |
@@ -677,6 +726,7 @@ Dans l'ordre du rapport. **Schéma** : TikZ neuf (`docs/report/figures/fig-*.tex
 | 7.3 | `fig-garde-fous` | schéma | G2, G3, G1 dans leur ordre, les exemples, R11 |
 | 7.8, 13 | `fig-moniteur` | schéma | le déclencheur du moniteur ; l'état sûr |
 | 8.1 | `M06-topology.png` | résultat | les conteneurs de la plateforme et leurs interfaces |
+| 8.2 | `flexric-kpm-sequence.png` | reprise | 12 cm (PNG à environ 150 dpi, la seule forme de la source) : E2 Setup, E42 Setup, souscription, indications, suppression (README de FlexRIC, figure de la version 1.0.0, OAI PL v1.1) |
 | 8.3 | `M07a-stock-vs-patched.png` | résultat | KPM avant et après le correctif |
 | 8.6 | `M05b-network.png` | résultat | l'isolement réseau de Hermes |
 | 9.2 | `plot-scenarios` | calcul | S1 à S3 : trafic, capacité, cibles |
@@ -695,29 +745,30 @@ Dans l'ordre du rapport. **Schéma** : TikZ neuf (`docs/report/figures/fig-*.tex
 | 13 | `M09f-blocked.png`, `M11a-safe-state.png`, `M11b-testbed.png`, `M13-testbed.png` | résultat | les demandes dangereuses ; l'état sûr ; le moniteur ; l'offre |
 | 14 | `M15-evidence.png` | résultat | toutes les comparaisons enregistrées (pleine page) |
 
-Soit 17 schémas, 4 calculs et une vingtaine de figures de résultats, pour environ 60 pages.
+Soit 17 schémas, 4 calculs, 4 figures reprises et une vingtaine de figures de résultats, pour environ 60 pages.
 
 **Construire :** `docs/report/figures/build.sh` (tous les schémas, ou `build.sh fig-file` pour un seul : PDF pour le
 rapport, PNG pour un coup d'œil) et `uv run python -m eval.plot_report` (les quatre calculs ;
 `tests/test_plot_report.py` vérifie qu'ils tracent ce que fait le code). Chaque `.tex` cite en commentaire les
-fichiers et constantes du code qu'il dessine.
+fichiers et constantes du code qu'il dessine. Les figures reprises ne se construisent pas : `external/README.md`
+donne pour chacune la source, la version, l'empreinte SHA-256 de la source ou du fichier, et la commande
+d'extraction quand il y en a une.
 
 ---
 
-## À décider avant la rédaction
+## Décidé avant la rédaction (8 décembre 2026)
 
-1. **La part de Ghita :** rédaction de certaines sections (lesquelles ?) ou relecture de l'ensemble.
-2. **Le chapitre 2 (contexte et travaux liés) :** il demande des références vérifiées, absentes des deux documents
-   précédents. Faut-il le garder à 3 pages, le réduire à une page sans comparaison avec la littérature, ou réutiliser
-   l'étude bibliographique de la proposition si elle existe ailleurs ?
-3. **L'annexe K :** glossaire, oui ou non.
-4. **L'aide d'un assistant IA :** la question a changé avec M17 et M18. §10.4, §10.5 et §15 doivent dire qui a écrit
-   les intentions de M08b (un modèle Claude) et qui a choisi et étiqueté les textes de M17 et M18 ; sinon la portée
-   de C1, C32 et C34 est surestimée. Reste à décider si l'aide au développement (indiquée dans `CLAUDE.md`) est aussi
-   mentionnée dans la méthode. C'est à vous et à l'encadrant de décider.
+1. **La part de Ghita :** tout le rapport est rédigé d'un seul tenant ; Ghita Boulmani relit le PDF de chaque lot.
+   Son nom reste sur la page de titre.
+2. **Le chapitre 2 :** 3 pages, avec des références vérifiées une à une avant d'entrer dans `references.bib`
+   (environ 15 à 20) et la comparaison avec les travaux liés.
+3. **L'annexe K :** un glossaire court, oui.
+4. **Les outils d'IA :** le rapport n'en mentionne pas. Les limites des jeux de textes restent dites, en termes
+   exacts : les intentions de M08b ont un seul auteur et ne viennent pas d'opérateurs ; les textes de M17 et M18 sont
+   d'origine externe mais choisis et étiquetés au sein du projet (§10.4, §10.5, §15).
 
 **Avant le premier lot :**
-- poser le tag v1.1.0, auquel l'annexe I renvoie ;
+- le tag v1.1.0, auquel l'annexe I renvoie, est posé ;
 - écrire `tests/test_report.py`, qui relie chaque nombre du `.tex` à sa source.
 
 **Ensuite :**

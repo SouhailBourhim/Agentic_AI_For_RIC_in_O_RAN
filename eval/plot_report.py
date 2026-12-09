@@ -2,12 +2,14 @@
 
   uv run python -m eval.plot_report      writes docs/report/figures/plot-*.pdf (for the report) and .png
 
-Four plots, each showing how one piece behaves, with the function that piece uses, so a plot cannot drift from
+Five plots, each showing how one piece behaves, with the function that piece uses, so a plot cannot drift from
 the code:
 - plot-recompense: the reward of one step (sim.reward.compute_reward_batch), a target and a latency bound;
 - plot-lissage: the split filter (sim.cell.smooth_split) at the served alpha and the training one;
 - plot-scenarios: the three testbed scenarios S1-S3 (eval.testbed_scenarios), traffic and intents;
-- plot-familles: one dev instance of each benchmark family (eval.generator.generate, split "dev").
+- plot-familles: one dev instance of each benchmark family (eval.generator.generate, split "dev");
+- plot-canal: the M10 cell's channel factor at the current cell revision (eval.sim_profiles.channel_of). The M10a
+  note's own figure was drawn at revision 1 and stays as it was.
 No run result is plotted (the F6/F7 instances read the M09a calibration, an input of the generator). Labels
 are in French, like the report. The figures are 16 cm wide, the report's text width,
 so they are included at scale 1.
@@ -26,6 +28,7 @@ from matplotlib.ticker import FuncFormatter, MultipleLocator, PercentFormatter
 from eval.generator import C as BENCH_CAPACITY_MBPS
 from eval.generator import SECONDS, generate
 from eval.scenarios import ScenarioIntent
+from eval.sim_profiles import channel_of
 from eval.testbed_scenarios import SCENARIOS, SEGMENTS, TESTBED_CAPACITY_MBPS
 from rl.policy import SMOOTHING_ALPHA
 from rl.runner import SERVED_SMOOTHING_ALPHA
@@ -44,6 +47,7 @@ FAMILY_PANELS = [("f1", 0, "F1a : pointe URLLC, borne"), ("f1", 20, "F1b : cible
                  ("f4", 1, "F4a : intentions empilées"), ("f4", 30, "F4b : cible hors du domaine"),
                  ("f5", 0, "F5 : cellule moins chargée"), ("f6", 0, "F6 : demandes en conflit"),
                  ("f7", 0, "F7 : la forme de S3")]
+CHANNEL_SEEDS = range(2000)  # as the M10a note's figure: enough for smooth histograms, about a second to draw
 SCENARIO_TITLES = {"s1": "S1 : pointe URLLC", "s2": "S2 : intention à mi-parcours", "s3": "S3 : intentions en conflit"}
 
 
@@ -269,8 +273,47 @@ def plot_families() -> Figure:
     return fig
 
 
+def channel_factors(seeds: range, seconds: int) -> tuple[np.ndarray, np.ndarray]:
+    """The channel factor of the M10 cell, as the simulator draws it for each seed (eval.sim_profiles.channel_of):
+    every second of every UE, and each UE's mean over its run."""
+    traces = [channel_of("m10", seed, seconds).factors[:seconds] for seed in seeds]
+    return np.concatenate([f.ravel() for f in traces]), np.concatenate([f.mean(axis=0) for f in traces])
+
+
+def plot_channel() -> Figure:
+    """The M10 cell's channel factor at the current cell revision (sim.channel): (a) the three UE of one dev
+    instance (F1a, index 0), (b) every second over CHANNEL_SEEDS seeds, (c) each UE's mean over its run. Factor 1 is
+    the Mb/s per PRB of the declared capacity, what the verifier and the controllers assume."""
+    fig = Figure(figsize=(WIDTH_IN, 2.5), facecolor=SURFACE, layout="constrained")
+    trace_ax, second_ax, mean_ax = fig.subplots(1, 3, width_ratios=[2.0, 1, 1])
+    example = channel_of("m10", generate("f1", 0, "dev").seed, SECONDS)
+    t = np.arange(SECONDS)
+    styled(trace_ax, "(a) Les trois UE d'une exécution (F1a, dév.)", "facteur")
+    for i, s in enumerate(SLICES):
+        trace_ax.plot(t, example.factors[:, i], color=SLICE_COLOURS[s], lw=LINE_WIDTH,
+                      label=f"{SLICE_LABELS[s]} : {example.speed_kmh[i]:.0f} km/h, "
+                            f"{fr(example.mean_sinr_db[i], 1)} dB en moyenne")
+    trace_ax.axhline(1.0, color=TEXT_MUTED, lw=0.8, ls=(0, (4, 3)))
+    trace_ax.set_xlim(0, SECONDS)
+    trace_ax.set_ylim(0, 2.1)
+    trace_ax.set_xlabel("secondes", color=TEXT_MUTED, fontsize=8)
+    trace_ax.legend(frameon=False, fontsize=6.5, loc="upper left", ncols=1)
+    per_second, per_ue = channel_factors(CHANNEL_SEEDS, SECONDS)
+    for ax, values, title in ((second_ax, per_second, "(b) Chaque seconde"), (mean_ax, per_ue, "(c) Moyenne par UE")):
+        styled(ax, title)
+        ax.hist(values, bins=np.linspace(0, 1.8, 46), color=TEXT_MUTED, edgecolor=SURFACE, linewidth=0.5)
+        ax.axvline(1.0, color=TEXT, lw=0.8)
+        ax.annotate(f"{len(CHANNEL_SEEDS)} graines\nmoyenne {fr(values.mean(), 3)}\n"
+                    f"5–95 % : {fr(np.percentile(values, 5), 2)} à "
+                    f"{fr(np.percentile(values, 95), 2)}", (0.03, 0.97), xycoords="axes fraction", va="top",
+                    fontsize=6.5, color=TEXT)
+        ax.set_yticks([])
+        ax.set_xlabel("facteur", color=TEXT_MUTED, fontsize=8)
+    return fig
+
+
 PLOTS = {"plot-recompense": plot_reward, "plot-lissage": plot_filter, "plot-scenarios": plot_scenarios,
-         "plot-familles": plot_families}
+         "plot-familles": plot_families, "plot-canal": plot_channel}
 
 
 def save(fig: Figure, name: str, out_dir: Path) -> list[Path]:
@@ -278,7 +321,7 @@ def save(fig: Figure, name: str, out_dir: Path) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     paths = [out_dir / f"{name}.pdf", out_dir / f"{name}.png"]
     for path in paths:
-        fig.savefig(path, dpi=200)
+        fig.savefig(path, dpi=200, metadata={"CreationDate": None} if path.suffix == ".pdf" else None)
     return paths
 
 

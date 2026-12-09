@@ -1,5 +1,8 @@
-% §2.1 O-RAN et ce que cette pile en réalise. Échelles de temps des boucles O-RAN : à confirmer avec la référence
-% O-RAN WG1 retenue pour le .bib avant la rédaction.
+% §2.1 O-RAN et ce que cette pile en réalise. Échelles de temps des boucles O-RAN : ETSI TS 103 982 V14.0.0 (2026-03),
+% O-RAN Architecture Description (O-RAN.WG1.TS.OAD-R004-v14.00), vérifiées sur le texte le 2026-12-08 :
+% §5.3.1.2.3 « intervals greater than 1 second » (Non-RT RIC), §5.3.2 « in the order of 10 ms - 1 s » (Near-RT RIC),
+% §5.2 « control loops in the E2 Nodes can operate below 10 milliseconds (e.g. O-DU radio scheduling) », et « the
+% timing of these control loops is use case dependent ». Entrée etsi_ts_103982_v14 de docs/report/references.bib.
 \documentclass[border=4pt]{standalone}
 \input{style}
 \begin{document}
@@ -12,11 +15,11 @@
   \node[title] at (11.75,1.35) {Dans ce projet};
 
   \node[tier] (smo) at (3.45,0)
-    {\textbf{SMO et Non-RT RIC}\\boucle de plus d'une seconde\\rApps, politiques envoyées par A1};
+    {\textbf{SMO et Non-RT RIC}\\boucles de plus d'une seconde\\rApps, politiques envoyées par A1};
   \node[tier] (ric) at (3.45,-2.6)
-    {\textbf{Near-RT RIC}\\boucle de 10 ms à 1 s\\xApps : lisent par E2, commandent par E2};
+    {\textbf{Near-RT RIC}\\boucles de l'ordre de 10 ms à 1 s\\xApps : lisent par E2, commandent par E2};
   \node[tier] (e2n) at (3.45,-5.2)
-    {\textbf{Nœuds E2} : O-CU-CP, O-CU-UP, O-DU\\boucle temps réel, moins de 10 ms\\ordonnanceur MAC, quotas de PRB};
+    {\textbf{Nœuds E2} : O-CU-CP, O-CU-UP, O-DU\\boucles qui peuvent descendre sous 10 ms\\ordonnanceur MAC, quotas de PRB};
   \draw[arr, <->] (smo) -- node[itf] {A1} (ric);
   \draw[arr, <->] (ric) -- node[itf] {E2} (e2n);
   \draw[arr, draw=muted, <->] (smo.west) -- ++(-0.35,0) |- node[itf, pos=0.25, text=muted] {O1} (e2n.west);
@@ -27,10 +30,10 @@
   \node[plain, here] (h2) at (11.75,-2.6)
     {\textbf{FlexRIC v3.0.0}\\xApp KPM (E2SM-KPM, 1 s)\\xApp RL : une répartition par seconde};
   \node[ranbox, here] (h3) at (11.75,-5.2)
-    {\textbf{OAI gNB v3.0.0}\\monolithique (sans F1), 3 nrUE en rfsim\\OAI CN5G ; 106 PRB, $\mu{=}1$, 3 tranches};
+    {\textbf{OAI gNB v3.0.0}\\monolithique (sans F1)\\3 nrUE en rfsim\\OAI CN5G ; 106 PRB, $\mu{=}1$, 3 tranches};
   \foreach \a/\b in {smo/h1, ric/h2, e2n/h3} \draw[map] (\a.east) -- (\b.west);
-  \node[note, anchor=north, text width=14.6cm] at (7.2,-6.25) {À gauche, les trois niveaux d'O-RAN et leurs échelles de
-    temps. À droite, ce que la pile de ce projet met à chaque niveau. Il n'y a ni Non-RT RIC ni interface A1 réelle :
+  \node[note, anchor=north, text width=14.6cm] at (7.2,-6.25) {À gauche, les trois niveaux d'O-RAN et les échelles de temps
+    typiques de leurs boucles, qui dépendent du cas d'usage (ETSI TS 103 982, §5.2). À droite, ce que la pile de ce projet met à chaque niveau. Il n'y a ni \mbox{Non-RT RIC} ni interface A1 réelle :
     l'objectif passe par une table de la base partagée, et le rapport l'appelle une émulation. O1 n'est pas utilisée.};
 \end{tikzpicture}
 \end{document}

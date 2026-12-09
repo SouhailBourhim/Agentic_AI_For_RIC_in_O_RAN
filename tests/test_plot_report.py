@@ -9,6 +9,7 @@ import numpy as np
 
 from eval import plot_report
 from eval.generator import SECONDS, generate
+from eval.sim_profiles import channel_of
 from eval.testbed_scenarios import SEGMENTS
 from rl.policy import SMOOTHING_ALPHA
 from rl.runner import SERVED_SMOOTHING_ALPHA
@@ -60,6 +61,15 @@ def test_the_latency_cost_is_v1_capped_and_v2_logarithmic() -> None:
     excess = np.array([0.0, 0.5, 1.0, 3.0])
     assert np.allclose(plot_report.latency_penalty(excess, "v1"), LATENCY_PENALTY * np.minimum(1.0, excess))
     assert np.allclose(plot_report.latency_penalty(excess, "v2"), LATENCY_PENALTY * np.log1p(excess))
+
+
+def test_the_channel_plot_draws_the_simulators_channel_at_mean_one() -> None:
+    per_second, per_ue = plot_report.channel_factors(range(3), 50)
+    first = channel_of("m10", 0, 50).factors
+    assert np.array_equal(per_second[:150], first.ravel())
+    assert np.allclose(per_ue[:3], first.mean(axis=0))
+    per_second, _ = plot_report.channel_factors(range(400), SECONDS)
+    assert abs(per_second.mean() - 1.0) < 0.02  # 1 on average by construction (sim.channel.MEAN_EFFICIENCY_BPS_HZ)
 
 
 def test_main_writes_a_pdf_and_a_png_per_plot(tmp_path: Path) -> None:

@@ -4,3 +4,5 @@
 *.synctex.gz
 # PNG previews are rebuilt by build.sh and eval/plot_report.py; the report includes the PDFs
 *.png
+# ...except the figures taken from official sources, which have no other copy here (see external/README.md)
+!external/*.png
