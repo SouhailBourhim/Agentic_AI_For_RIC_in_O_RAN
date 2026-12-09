@@ -173,7 +173,7 @@ The code's automatic replay started on the first flagged run. It was stopped wit
 
 The S3 first-goal and S3 second-goal figures for static and LLM only barely move. M08a reran the served settings only for RL only and LLM + RL, so static and LLM only use its headline study.
 
-**What held:** LLM + RL's S1 and S3 first-goal levels are close to the simulator's. **What didn't:** the S2 separation. Queues are also far larger than the simulator's 50 Mb cap allows: 14–15 s on eMBB and URLLC, and 38 s on BE under RL only, where S1's first repeat lost 26 % of BE's packets during the surge.
+**What held:** LLM + RL's S1 and S3 first-goal levels are close to the simulator's. **What didn't:** the S2 separation. Queues are also far larger than the simulator's 50 Mb cap allows: 14–15 s on eMBB and URLLC, and 38 s on BE under RL only, where S1's first repeat lost 26 % of BE's packets during the surge. (Found later, for the 14–15 s: the gNB's queue is OAI's RLC AM buffer, 400 Mb per bearer, eight times the simulator's; see [KPIs and buffers](KPIs-and-buffers.md), §3.4 and §5. The 38 s on BE has not been checked against it.)
 
 ### Other measures
 

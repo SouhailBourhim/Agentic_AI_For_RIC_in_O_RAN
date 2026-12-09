@@ -10,6 +10,10 @@ One note per checkpoint, in the order they were built. Each one has the same sev
 4. [M09d](M09d-test-result.md): the main pre-registered result, and where RL loses to a formula.
 5. [M10c′](M10c-rl-vs-formula.md): the same question on a harder cell, with the same answer.
 
+## Cross-cutting explainers
+
+- [KPIs and buffers](KPIs-and-buffers.md): which layer each KPI comes from, how the gNB counts it and KPM reports it, what rfsim really simulates, and where the queue sits (OAI's 400 Mb RLC buffer against the simulator's 50 Mb).
+
 ## All notes
 
 **Setup**
