@@ -1,0 +1,133 @@
+% Annexe H : la configuration de la plateforme. Complète le chapitre 8 (sec:pile, sec:bug-kpm, sec:controle-tranches)
+% sans le répéter : la radio telle que gnb.conf la fixe, les tranches dans le cœur, les adresses, les images, la
+% construction du gNB, l'ordre de démarrage et la condition sur l'hôte. Sources : testbed/README.md,
+% testbed/rfsim-flexric/conf/gnb.conf et nrue-*.conf, testbed/oai-cn5g/conf/config.yaml, les deux docker-compose,
+% testbed/gnb/build.sh et ses deux correctifs, testbed/up.sh, tests/test_testbed_config.py, eval/m09e.py ;
+% DECISIONS 2026-11-11 et 2026-11-13 (vitesse du simulateur RF).
+\section{La configuration de la plateforme}\label{ann:plateforme}
+
+Le chapitre~\ref{ch:08-plateforme} décrit la pile et ce que le projet y a changé. Cette annexe donne la configuration
+elle-même : la radio, les tranches dans le cœur, les adresses, les images, la construction du gNB, l'ordre de
+démarrage et une condition sur la machine hôte. Tout est dans \tool{testbed/}.
+
+\paragraph{D'où viennent les fichiers.} Les configurations du RAN viennent du dépôt d'OAI à l'étiquette v3.0.0 ; celle
+du gNB est \tool{gnb.sa.band78.106prb.rfsim.flexric.conf}, des fichiers d'intégration continue d'OAI. La configuration
+du cœur suit oai-cn5g-fed v2.2.1, la version des images du cœur. Chaque fichier nomme sa source et ce que le projet y a
+changé. Dans celle du gNB, le seul changement est la liste des S-NSSAI, qui annonce les trois tranches.
+
+\paragraph{La radio.} Le Tab.~\ref{tab:radio} donne la cellule telle que \tool{gnb.conf} la fixe. En RF simulé, les
+fréquences ne sont que des paramètres : aucun signal n'est émis, et les échantillons passent en TCP, sur un canal
+idéal (chapitre~\ref{ch:16-perspectives}).
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{La cellule de la plateforme (\tool{testbed/rfsim-flexric/conf/gnb.conf}).}
+  \label{tab:radio}
+  \begin{tabularx}{\linewidth}{@{}P{4.4cm}L@{}}
+    \toprule
+    Paramètre & Valeur \\
+    \midrule
+    bande & n78, en TDD \\
+    point A & ARFCN 620\,040, soit 3\,300,60~MHz \\
+    SSB & ARFCN 621\,312, soit 3\,319,68~MHz \\
+    espacement des sous-porteuses & 30~kHz ($\mu = 1$), créneaux de 0,5~ms \\
+    porteuse & \constante{backends.flexric.N_PRB}{106}~PRB, soit 38,16~MHz occupés, en descente comme en montée \\
+    motif TDD & période de 5~ms, soit dix créneaux : sept descendants ; un mixte, de six symboles descendants et quatre
+      montants ; deux montants \\
+    antennes & une en émission, une en réception \\
+    PLMN, zone de suivi & 001/01, TAC 1 \\
+    sécurité & intégrité \tool{nia2} ; chiffrement \tool{nea0}, c'est-à-dire aucun \\
+    agent E2 & intégré au gNB ; RIC à l'adresse 192.168.70.150 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Le motif TDD fixe la part descendante de la cellule. Le compteur KPM \tool{RRU.PrbTotDl} est une moyenne sur tous les
+créneaux, montants compris ; le backend le divise donc par $(7 + 6/14)/10 \approx 0{,}743$ pour obtenir la part des
+PRB descendants utilisée. Un test relit cette fraction dans \tool{gnb.conf}.
+
+\paragraph{Les tranches dans le cœur.} Un seul AMF, un seul SMF et un seul UPF servent les trois tranches
+(Tab.~\ref{tab:tranches-coeur}). Chaque tranche a son DNN et son sous-réseau ; le SMF attribue l'adresse de l'UE au
+rattachement. L'AMBR de session vaut 10~Gb/s dans les deux sens : le cœur ne limite aucune tranche, et seule la
+répartition des PRB les départage. Le 5QI est déclaré, mais l'ordonnanceur d'OAI v3.0.0 ne le lit pas, pas plus que
+la tranche : en surcharge, le gNB d'origine donnait des parts égales aux trois UE.
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Les trois tranches, telles que le cœur, le gNB et les UE les déclarent.}
+  \label{tab:tranches-coeur}
+  \begin{tabularx}{\linewidth}{@{}P{1.6cm}P{1.6cm}P{1.0cm}P{2.0cm}P{0.7cm}L@{}}
+    \toprule
+    Tranche & S-NSSAI (SST, SD) & DNN & Sous-réseau & 5QI & UE (IMSI) \\
+    \midrule
+    eMBB & 1, 000001 & \tool{embb} & 10.0.1.0/24 & 9 & 001010000000002 \\
+    URLLC & 2, 000001 & \tool{urllc} & 10.0.2.0/24 & 7 & 001010000000003 \\
+    best effort & 1, 000002 & \tool{be} & 10.0.3.0/24 & 9 & 001010000000004 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Les tranches sont écrites dans quatre sortes de fichiers : la configuration du cœur, sa base d'abonnés, celle du
+gNB et celle de chaque UE. \tool{tests/test\_testbed\_config.py} vérifie qu'ils concordent, et que la xApp KPM, l'ordonnanceur du gNB
+et la xApp de contrôle connaissent les tranches dans le même ordre.
+
+\paragraph{Les adresses.} Tous les conteneurs sont sur le réseau Docker du cœur, 192.168.70.128/26 : AMF .132, SMF
+.133, UPF .134, réseau de données (\emph{ext-dn}) .135, RIC .150, gNB .151, UE .152 (eMBB), .153 (URLLC) et .158 (best
+effort), xApp KPM .156 et xApp RL .159, démarrée à la demande.
+
+\paragraph{Les images.} Le Tab.~\ref{tab:images} donne l'image de chaque conteneur. Les images de FlexRIC, du gNB et
+des UE partagent la version v3.0.0. Les deux xApps de surveillance fournies avec FlexRIC sont déclarées, mais pas
+démarrées : avec ces tranches, celle de KPM ne reçoit que des rapports de cellule (section~\ref{sec:kpm}).
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Les images de la plateforme. Les images officielles, sauf celle de la base, sont publiées par l'OAI Software Alliance (\tool{oaisoftwarealliance/} sur Docker Hub) ; « projet » : construite à partir du dépôt.}
+  \label{tab:images}
+  \begin{tabularx}{\linewidth}{@{}P{3.8cm}P{5.8cm}L@{}}
+    \toprule
+    Conteneurs & Image & Origine \\
+    \midrule
+    base du cœur & \tool{mysql:9.6} & officielle \\
+    NRF, UDR, UDM, AUSF, AMF, SMF, UPF & \tool{oai-<fonction>:v2.2.1} & officielle \\
+    réseau de données (serveur iperf3) & \tool{trf-gen-cn5g:latest} & officielle \\
+    RIC & \tool{oai-flexric:v3.0.0} & officielle \\
+    trois UE & \tool{oai-nr-ue:v3.0.0} & officielle \\
+    gNB & \tool{agentic-ric/oai-gnb:v3.0.0-slice} & projet, \tool{testbed/gnb/build.sh} \\
+    xApp KPM & \tool{agentic-ric/xapp-kpm-slices:v3.0.0} & projet, \tool{xapps/kpm/} \\
+    xApp RL & \tool{agentic-ric/rl-xapp:latest}, avec le champion du registre & projet, \tool{xapps/rl/build.sh} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{La construction du gNB.} \tool{testbed/gnb/build.sh} clone OAI à l'étiquette v3.0.0 avec le sous-module
+FlexRIC, qui fournit l'agent E2. Il remet l'arbre à neuf, y applique les deux correctifs du projet, puis construit
+l'image avec les trois Dockerfiles d'OAI (\tool{ran-base}, \tool{ran-build}, \tool{oai-gnb}), sans les modifier. La
+seule différence avec l'image officielle est donc dans les correctifs :
+\begin{itemize}
+  \item \tool{kpm-per-ue.patch} réunit le correctif KPM de M07a et celui du volume PDCP de M10d (96 lignes ajoutées,
+    23 retirées, un seul fichier, la fonction RAN KPM) ;
+  \item \tool{slice-control.patch} ajoute le contrôle des tranches de M07b (218 lignes ajoutées, 18 retirées, dans cinq fichiers) : le
+    traitement du message SLICE dans la fonction RAN, la table des plages et l'ordonnanceur par tranche dans la couche
+    MAC.
+\end{itemize}
+La première construction compile tout OAI et occupe environ 10~Go d'images intermédiaires ; les suivantes réutilisent
+\tool{ran-base}. La variable \tool{GNB\_IMAGE} permet de lancer le gNB officiel à la place, pour comparer.
+
+\paragraph{Le démarrage.} \tool{testbed/up.sh} vérifie d'abord le module SCTP, l'accès à Docker et la présence des
+images, et s'arrête en disant quoi faire s'il en manque un. Il démarre ensuite la plateforme en cinq étapes, dans
+un ordre fixe, l'état E2 du gNB étant fragile si l'ordre change : le cœur, le RIC, le gNB, les trois UE, puis la xApp
+KPM. Il attend que chaque étape soit saine avant la suivante. Il affiche enfin, pour chaque tranche, l'adresse de l'UE,
+vérifie qu'elle est dans le bon sous-réseau et que l'UE joint le réseau de données, puis que la xApp KPM s'est abonnée.
+\tool{testbed/down.sh} arrête tout dans l'ordre inverse.
+
+\paragraph{Une condition sur l'hôte.} Le simulateur RF n'a pas d'horloge propre : sur une machine ralentie, il tourne
+plus lentement que le temps réel, et la cellule transporte moins de données par seconde. Le 11~novembre 2026, le mode
+économie d'énergie de Windows l'a fait tourner à 0,47 fois le temps réel ; la cellule transportait alors 37~Mb/s pour
+une part de 1 (toute la cellule) au lieu de 76, avec la même part de PRB, au MCS~28 et sans erreur de bloc : seule l'horloge avait
+changé, et aucune règle ne l'a vu. Les deux essais à blanc de ce jour-là ne comptent pour rien. Depuis, ce mode est
+coupé pour toute mesure. M09e mesure la vitesse sur le compteur de trames du gNB : une exécution ne démarre pas sous
+\constante{eval.m09e.MIN_RFSIM_SPEED}{0,95} fois le temps réel, et elle est invalide si sa vitesse sur l'ensemble du scénario est
+inférieure à \constante{eval.m09e.MIN_RFSIM_SPEED_RUN}{0,75} fois le temps réel ; une machine saine le fait tourner entre
+0,83 et 0,90 fois sous trafic. Les évaluations suivantes sur la plateforme (M11b, M13, M13b, M16) ne comptent une
+répétition que si chaque exécution a transporté au moins \constante{eval.m11b_testbed.MIN_PER_PRB}{0,68}~Mb/s par
+PRB, ce qu'un hôte ralenti ne fait pas.

@@ -1,0 +1,203 @@
+% §4 Architecture réalisée (plan : « 4. Architecture réalisée »). Sources : docs/THREAT_MODEL.md, les
+% en-têtes de gateway/server.py, agent/service.py, agent/graph.py, console/__main__.py, store/db.py,
+% store/a1_policy.py, rl/runner.py, backends/base.py ; notes M04a, M04b, M05a, M05b, M07a, M07b, M11a, M11b, M18.
+\section{Architecture réalisée}\label{ch:04-architecture}
+
+\subsection{Vue d'ensemble}\label{sec:vue-ensemble}
+
+La Fig.~\ref{fig:architecture} montre l'architecture telle qu'elle tourne à la version v1.1.0, en cinq bandes. En
+haut, l'\emph{interface} : l'opérateur écrit à Hermes, un client de conversation qui ne connaît que la passerelle
+MCP. Puis le \emph{langage} : un graphe LangGraph où le LLM analyse le texte et propose un objectif, encadré par des
+garde-fous déterministes. Puis la \emph{sûreté} : le vérificateur, la console de confirmation et l'écriture dans
+\tool{a1\_policy}. Puis le \emph{contrôle} : la xApp RL, qui décide chaque seconde, avec l'état sûr et le moniteur à
+côté d'elle. En bas, la \emph{radio}, derrière une seule interface \tool{Backend} : le simulateur ou la cellule OAI
+pilotée par FlexRIC. Une base SQLite partagée relie les bandes. Les couleurs donnent la nature de chaque
+composant : un LLM, du code déterministe, la politique RL, ou la radio. Le modèle de menace du projet
+(\tool{docs/THREAT\_MODEL.md}) en tire ses frontières de confiance : Hermes et la passerelle n'ont aucun lien vers la
+base, le runner ou la plateforme ; tout chemin vers \tool{a1\_policy} passe par le vérificateur ; seul le runner
+atteint E2.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig-architecture}
+  \caption{L'architecture réalisée (v1.1.0), en cinq bandes. Le LLM n'apparaît que dans la bande « langage » ; tout ce qui passe vers le bas traverse du code
+    déterministe. Les flèches tiretées sont des lectures : le RL relit \tool{a1\_policy} et les KPI, le moniteur
+    surveille le RL.}
+  \label{fig:architecture}
+\end{figure}
+
+\subsection{La boucle lente : de la phrase à l'objectif}\label{sec:boucle-lente}
+
+\paragraph{Hermes et la passerelle MCP.} Hermes (image v0.22.7) tourne dans un conteneur relié à un seul réseau
+interne : pas d'internet, pas de route vers l'hôte ni vers la plateforme. Ses deux seules sorties sont deux relais,
+qui transmettent chacun un port vers une adresse : l'un vers la passerelle MCP, l'autre vers le serveur de modèles
+local. Hermes et le service LangGraph partagent le même modèle, faute de place pour deux dans la mémoire du GPU. La
+passerelle expose trois outils, et rien d'autre : ni ressource, ni prompt MCP. Chaque outil est un seul appel HTTP à
+l'API du service :
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}P{4.4cm}P{3.9cm}L@{}}
+  \toprule
+  Outil MCP & Appel HTTP & Effet \\
+  \midrule
+  \tool{submit\_intent(text)} & \tool{POST /intents} & dépose une demande, n'applique rien \\
+  \tool{get\_kpis(slice, window\_s)} & \tool{GET /kpis} & lecture : moyenne, p95 et dernière valeur par tranche \\
+  \tool{get\_status(intent\_id)} & \tool{GET /intents/\{id\}}, ou \tool{GET /status} sans identifiant
+    & lecture : l'état d'une demande, ou l'emploi du temps en vigueur et les demandes récentes \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+La passerelle vérifie elle-même les arguments, pour qu'un refus laisse une trace dans le journal d'événements avec sa
+raison ; c'est de ce journal que viennent les mesures de l'interface (chapitre~\ref{ch:10-interface}). Elle ne connaît
+qu'une adresse, celle du service, et n'importe aucun module qui atteint la radio ou la base.
+
+\paragraph{Le service LangGraph.} Le service HTTP (FastAPI) ne fait que stocker la demande à l'état « reçue ». Un
+processus séparé, le \emph{worker}, prend la plus ancienne et déroule le graphe de l'agent, six nœuds
+(chapitre~\ref{ch:07-agent}) : analyser (le LLM, puis les garde-fous), planifier, agir (qui appelle le vérificateur),
+confirmer, observer, conclure. Le LLM n'intervient qu'à deux endroits.
+À l'\emph{analyse}, il extrait du texte des faits structurés : une tranche prioritaire, des débits minimaux par tranche, une borne de
+latence pour URLLC et une durée.
+Au \emph{plan}, il choisit un outil interne, en général \tool{set\_rl\_objective}, au plus
+\constante{agent.tools.Settings.max_steps}{8} fois par intention. Entre les deux, les garde-fous de M18 comparent les
+faits au texte : une tranche non nommée ou une demande sur la voie montante transforment la réponse en question à
+l'opérateur, et une priorité qu'aucun mot du texte n'exprime est retirée. Un garde-fou n'ajoute jamais un fait. Après
+l'application, le graphe observe la cellule pendant \constante{agent.tools.Settings.observe_s}{20}~s et fait le bilan
+par une règle : si une cible est tenue moins de \constante[100]{agent.tools.Settings.good_enough}{90}~\% du temps, il
+propose une révision, une seule au plus.
+
+\paragraph{Le vérificateur et la console.} Chaque objectif proposé passe par le vérificateur, du Python déterministe
+qui applique huit contrôles dans un ordre fixe et rend « accepté » ou « refusé » avec une raison
+(section~\ref{sec:verification}). Un refus renvoie au plan, au plus \constante{agent.tools.Settings.max_rejections}{2}
+fois. En démonstration, un objectif accepté attend la confirmation de l'opérateur dans une console en ligne de
+commande, un processus séparé qui a son propre accès à la base ; l'API du service n'a aucun point d'accès pour
+confirmer, refuser ou annuler. Passé \constante{agent.tools.Settings.confirm_timeout_s}{120}~s, la demande expire. À la
+confirmation, la console fait vérifier l'objectif une seconde fois, contre ce qui est en vigueur à ce moment, puis
+l'écrit. En évaluation automatique, cette étape est sautée et la ligne porte la mention \tool{auto-eval}.
+
+\paragraph{\tool{a1\_policy}.} L'écriture finale est un \emph{emploi du temps} d'objectifs. Chaque fois que l'ensemble
+des intentions appliquées change, l'étape d'application calcule l'objectif fusionné de chaque segment de temps jusqu'à
+la fin de la dernière intention, fait vérifier chacun, et écrit le tout d'un coup comme un nouvel emploi du temps. La
+xApp RL lit le segment du plus récent emploi du temps qui couvre l'instant présent. Une intention qui expire n'est donc
+que l'horloge qui passe au segment suivant : aucun processus n'a besoin de se réveiller. Les tables ne font que
+croître ; les anciens emplois du temps restent comme trace de ce qui était en vigueur, et quand.
+
+\subsection{La boucle rapide : de l'objectif aux PRB}\label{sec:boucle-rapide}
+
+\paragraph{La mesure.} Sur la plateforme, la xApp KPM tient une souscription E2SM-KPM par tranche (style 4, condition
+sur le S-NSSAI) et reçoit un rapport par seconde. Sa moitié Python agrège les rapports par UE en une valeur par tranche
+et l'écrit dans la table \tool{kpm\_latest}. Le débit est la somme des débits des UE de la tranche, la latence le
+maximum de leurs délais RLC (chapitre~\ref{ch:08-plateforme}). Sur le simulateur, la cellule simulée produit les mêmes
+enregistrements.
+
+\paragraph{Le runner RL.} La xApp RL est un processus, le \emph{runner}, qui fait à chaque pas d'une seconde :
+\begin{enumerate}
+  \item lire le segment de \tool{a1\_policy} en vigueur, ou l'objectif par défaut s'il n'y en a pas ;
+  \item construire l'observation à partir des derniers KPI et de cet objectif, exactement comme à l'entraînement ;
+  \item demander une répartition à la politique, puis la lisser : la sortie nouvelle pèse
+    \constante{rl.runner.SERVED_SMOOTHING_ALPHA}{0,10} face à la répartition précédente : les KPI en retard de la
+    plateforme faisaient osciller la répartition à \constante{rl.policy.SMOOTHING_ALPHA}{0,25}, la valeur avec
+    laquelle v7 avait été entraîné ; v18 l'a été avec le filtre de service ;
+  \item imposer le plancher de \constante[100]{verifier.objective.MIN_SLICE_SHARE}{5}~\% par tranche, la règle de
+    l'entraînement ;
+  \item appliquer la répartition par \tool{apply\_prb\_split}, le seul appel du projet qui change la radio ;
+  \item laisser passer le pas, puis écrire les KPI dans la table \tool{kpi}, marqués de la ligne d'objectif en
+    vigueur.
+\end{enumerate}
+Le runner n'attend rien d'autre. Il n'importe ni l'agent, ni de client HTTP, ni de code LLM. Il ouvre la base sans
+délai d'attente : une lecture qui échoue garde le dernier objectif, et des KPI qui ne peuvent pas être écrits le seront
+au pas suivant.
+
+\paragraph{L'état sûr et le moniteur.} Si les KPI ont plus de \constante{rl.runner.SAFE_KPI_AGE_S}{5}~s, si
+l'actionneur est tombé ou si la politique lève une erreur, le runner applique aussitôt la répartition égale, celle du
+contrôleur statique, qui ne demande ni KPI ni objectif (M11a). Il revient à la politique après
+\constante{rl.runner.RESUME_AFTER_TICKS}{3} pas sains de suite. Le moniteur de M11b fait tourner en parallèle
+\tool{formula\_est}, la formule qui mesure le débit de chaque tranche : si une cible en vigueur est manquée assez longtemps alors que la formule la tiendrait, la
+répartition de la formule s'applique jusqu'à la fin de l'intention. L'état sûr l'emporte sur le moniteur. La table
+\tool{runner\_state} dit à tout moment lequel des trois modes décide.
+
+\subsection{L'état partagé}\label{sec:etat-partage}
+
+L'état partagé d'une exécution tient dans un fichier SQLite, \tool{var/ric.db} (\tool{var/ric-testbed.db} sur la
+plateforme), en mode WAL : un lecteur n'attend jamais l'écrivain, et il y a un écrivain à la fois. Cela suffit pour
+une poignée de processus locaux, sans serveur. Les tables principales sont \tool{kpi} (une ligne par tranche et par
+pas), \tool{intents} (le texte exact de chaque demande, ce que l'analyse en a tiré, l'objectif proposé, la décision du
+vérificateur et l'horodatage de chaque état), et \tool{a1\_schedule} avec \tool{a1\_policy} (les emplois du temps et
+leurs segments). S'y ajoutent \tool{runner\_state} et, sur la plateforme, \tool{kpm\_latest} et \tool{traffic\_target}.
+Un journal d'événements JSONL garde chaque appel d'outil, chaque étape de l'agent et chaque changement de mode du
+runner. Un exportateur Prometheus lit la base pour le tableau de bord Grafana.
+
+Le canal A1 n'existe pas dans cette pile (section~\ref{sec:oran}) : la paire \tool{a1\_schedule} / \tool{a1\_policy}
+l'émule. Le nom le dit, et le module qui l'écrit le rappelle en tête.
+
+\subsection{L'interface \tool{Backend}}\label{sec:backend}
+
+La même pile tourne contre deux backends. L'interface est un protocole Python de six méthodes : \tool{info} (les
+faits fixes : tranches, nombre de PRB, capacité nominale), \tool{read\_kpis} (le dernier enregistrement de chaque
+tranche), \tool{apply\_prb\_split} (fixer la part de chaque tranche), \tool{now} et \tool{sleep} (l'horloge du
+backend : simulée, ou réelle), et \tool{health} (la fraîcheur des KPI et l'état de l'actionneur, pour l'état sûr).
+\tool{SimBackend} enveloppe la cellule simulée, qui peut tourner plus vite que le temps réel.
+\tool{FlexRICBackend} lit \tool{kpm\_latest} et envoie chaque répartition, convertie en plages de PRB, à la xApp de
+commande des tranches (chapitre~\ref{ch:08-plateforme}).
+
+Au-dessus de l'interface, rien ne change d'un backend à l'autre : ni le runner, ni la politique, ni le vérificateur,
+ni l'agent, ni la passerelle. Le contrat d'observation est fixé à l'enregistrement de chaque politique dans le
+registre de modèles MLflow : sa signature déclare la taille de l'entrée (\constante{sim.env.OBS_SIZE}{22} valeurs pour
+v7, \constante{sim.env.OBS_SIZE_WITH_APPLIED}{28} pour v18) et une sortie de trois parts.
+
+\subsection{Les six invariants et leurs tests}\label{sec:invariants}
+
+Le Tab.~\ref{tab:invariants} relie chaque invariant au mécanisme qui le tient et à un test qui le vérifie. Les garde-fous de M18 n'en changent aucun : ils ne peuvent que
+transformer une réponse en question ou retirer une priorité, et tout objectif passe encore par le vérificateur.
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Les six invariants, le mécanisme qui tient chacun, et le test le plus direct qui le vérifie (dans
+    \tool{tests/}) ; \tool{docs/THREAT\_MODEL.md} donne la liste complète.}
+  \label{tab:invariants}
+  \begin{tabularx}{\linewidth}{@{}P{3.6cm}LP{5.4cm}@{}}
+    \toprule
+    Invariant & Mécanisme & Test \\
+    \midrule
+    1. Trois outils ; \tool{submit\_intent} ne fait que déposer
+      & la passerelle définit trois outils, sans ressource ni prompt ; la configuration d'Hermes ne liste que
+        ceux-là ; l'API n'a pas de point d'accès pour confirmer ou appliquer
+      & \path{test_gateway.py::test_exactly_three_tools_and_nothing_else} \\
+    2. Aucune commande E2 ni répartition fixée directement par le client, la passerelle ou un LLM
+      & la passerelle n'importe rien qui atteigne la radio ou la base et ne parle qu'à une adresse ; Hermes n'a
+        qu'un réseau interne
+      & \path{test_gateway.py::test_gateway_imports_nothing_that_reaches_the_ran_or_the_store} \\
+    3. Tout changement d'objectif passe par le vérificateur, déterministe
+      & seules les lignes vérifiées atteignent \tool{a1\_policy} ; le vérificateur n'importe qu'une liste fermée de
+        modules
+      & \path{test_agent.py::test_rejected_intent_never_reaches_a1_policy} \\
+    4. Seule la xApp RL fixe la répartition
+      & \tool{apply\_prb\_split} n'est appelé que dans le runner ; \tool{set\_slice\_share} n'est jamais proposé
+        au LLM dans le contrôleur proposé
+      & \path{test_runner_realtime.py::test_only_the_runner_calls_apply_prb_split} \\
+    5. Aucun LLM sur le chemin temps réel
+      & le runner n'importe ni agent, ni HTTP, ni LLM ; une base occupée est sautée, jamais attendue
+      & \path{test_runner_realtime.py::test_realtime_path_imports_no_agent_http_or_llm} \\
+    6. Confirmation dans une console séparée, avec expiration
+      & une console à part, seule à pouvoir confirmer ; un délai ; une seconde vérification à la confirmation
+      & \path{test_agent.py::test_demo_mode_waits_for_console_then_applies} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Le parcours d'une intention}\label{sec:parcours}
+
+La Fig.~\ref{fig:sequence} suit une intention de bout en bout, du texte de l'opérateur au premier PRB déplacé. Elle
+montre les trois points où une demande peut s'arrêter sans rien changer à la radio : les garde-fous, qui la renvoient
+en question ; le vérificateur, qui la refuse avec une raison ; la console, où l'opérateur refuse ou laisse expirer.
+Elle montre aussi ce qui ne s'arrête jamais : pendant que la boucle lente analyse, attend ou observe, la xApp RL
+continue de décider chaque seconde avec l'objectif déjà en vigueur.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig-sequence}
+  \caption{Le parcours d'une intention. Toutes les étapes sauf la 12 forment la boucle lente ; l'étape 12 est la boucle
+    rapide, qui tourne avant, pendant et après. Une demande peut s'arrêter aux garde-fous (5), au vérificateur (7) ou à la
+    console (10).}
+  \label{fig:sequence}
+\end{figure}

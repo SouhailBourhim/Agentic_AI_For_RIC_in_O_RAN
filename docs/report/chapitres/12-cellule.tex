@@ -1,0 +1,166 @@
+% §12 Résultats : la vraie cellule (plan : « 12. »). Sources : notes M08c, M08d, M09e, M10d, M11b, M16 ; CLAIMS C9,
+% C16, C21, C22, C24, C31 (par \resultat) ; figures de docs/learn/img (M08d-intent-met, M09e-pairs, M10d-s1-demand,
+% M16-champion panneau (d), déjà placée au chapitre 11).
+\section{Résultats : la vraie cellule}\label{ch:12-cellule}
+
+Le simulateur a servi à entraîner et à comparer ; la plateforme dit si ce qu'il montre tient sur une pile 5G réelle
+(chapitre~\ref{ch:08-plateforme}). Toutes les exécutions de ce chapitre passent par la même chaîne que le simulateur
+(service LangGraph, vérificateur, \tool{a1\_policy}, xApp RL), avec l'autre backend. Les demandes sont envoyées par
+l'API HTTP du service, sans Hermes : la comparaison n'en dépend pas (H7). Chaque exécution dure 360~s en temps réel,
+et le score se calcule sur les KPI que le gNB rapporte par KPM, comme en simulation.
+
+\subsection{Les quatre contrôleurs sur S1 à S3}\label{sec:res-m08d}
+
+M08c a joué les quatre contrôleurs de la proposition (statique, RL seul, LLM seul, LLM + RL) sur les scénarios S1 à
+S3 (section~\ref{sec:scenarios}), trois fois chacun. Il a révélé deux défauts du protocole : la capacité donnée au
+vérificateur et à la politique, 69~Mb/s d'après M07b, était trop basse (la cellule en portait environ 81), et chaque
+segment de trafic attendait que l'iperf3 précédent se ferme. M08d a tout rejoué après les avoir corrigés : la capacité vaut 79~Mb/s, mesurée par une règle
+écrite avant la mesure, et le trafic suit l'horloge du scénario. La lecture est la médiane de trois répétitions, et
+une différence plus petite que l'écart entre répétitions n'est pas appelée une différence (Fig.~\ref{fig:m08d}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{M08d-intent-met}
+  \caption{M08d sur la plateforme, capacité déclarée de 79~Mb/s : la part de la fenêtre de chaque intention où
+    l'objectif est tenu. Un point par exécution, la barre est la médiane ; un point creux a été signalé par le
+    contrôle de fermeture d'iperf3. Le losange gris est la médiane de M08c, à 69~Mb/s.}
+  \label{fig:m08d}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{S1, une montée d'URLLC à tenir sous 10~ms.} LLM + RL est le seul contrôleur qui tient l'objectif :
+    \resultat{C22}{0,96 contre 0,34} pour le statique et le LLM seul, et \resultat{C22}{0,21} pour le RL seul. Il
+    donne à URLLC environ 0,55 de la cellule pendant la montée, et le délai RLC d'URLLC reste sous la milliseconde en
+    médiane. Le prix est payé par les autres tranches : eMBB perd 11,4~Mb/s de sa demande et BE 5,8. Le statique et
+    le LLM seul gardent environ un tiers chacun ; la file d'URLLC monte à environ 16~s. Le LLM seul ne demande
+    jamais les quelque 0,40 de la cellule dont URLLC aurait besoin.
+  \item \textbf{S2, une intention en cours de route.} Le statique, le LLM seul et LLM + RL la tiennent ; le RL seul
+    tombe à 0,43. À la capacité mesurée, sa répartition oscille deux fois plus qu'en M08c, et chaque creux de la part
+    d'URLLC forme une file. Après la fin de la fenêtre, URLLC dépasse sa borne pendant 42 à 44 des 60~secondes
+    suivantes avec LLM + RL : quand l'intention expire, l'objectif par défaut reprend la part d'URLLC alors que la
+    file d'eMBB est encore là. La mesure de tenue ne le voit pas, puisque c'est hors de la fenêtre.
+  \item \textbf{S3, deux intentions en conflit.} La première (eMBB et BE à 23~Mb/s chacune) est tenue
+    \resultat{C9}{0,53} du temps par LLM + RL, contre \resultat{C9}{0,98} pour le statique. La politique donne à BE
+    une part qui vaut 23,1~Mb/s d'après sa capacité déclarée, et la cellule n'en livre que 22,8 : la politique
+    dimensionne la part à environ 1~Mb/s près, bien moins que la dispersion de la capacité d'une répartition à
+    l'autre (73,5 à 80,2~Mb/s). En M08c,
+    l'erreur de 17~\% sur la capacité couvrait cette imprécision ; à 79~Mb/s, elle ne la couvre plus. L'objectif était
+    faisable, puisque le statique le tient : c'est la politique qui est en cause, pas le vérificateur. C'est ce
+    défaut que le moniteur de M11b vise (chapitre~\ref{ch:13-surete}).
+\end{itemize}
+
+La seconde intention de S3 (URLLC à 23~Mb/s sous 5~ms) a été refusée par le vérificateur dans les trois exécutions,
+pour conflit : avec la latence d'URLLC à vide du simulateur, 2~ms, les deux intentions demandaient 107~\% des PRB.
+Trois exécutions exploratoires, hors de la comparaison, ont donné au vérificateur la latence mesurée, 0,6~ms. Il
+accepte alors les deux intentions, mais la seconde n'est tenue que 0,84 du temps en médiane et la première tombe à
+0,22 : la politique
+donne 0,63 de la cellule à URLLC, la tranche à la borne la plus serrée, et affame les autres. Accepter la paire ne la
+fait pas tenir ; le conflit passe du vérificateur à la politique.
+
+\subsection{Les prédictions du simulateur confirmées}\label{sec:res-m09e}
+
+M09e a vérifié que le résultat de M09d, obtenu sur le simulateur calibré, tient sur la plateforme. Avant toute
+exécution réelle, M09d avait écrit, pour 8 instances de test fixées, le contrôleur attendu en tête et le signe de LLM +
+RL moins chacun des trois autres (le statique, le LLM seul en version~2 et LLM + formule). Les 8 instances ont été
+jouées avec les 4 contrôleurs, deux fois chacune : 64 exécutions de 360~s en une nuit. La règle, gelée d'avance,
+demandait le bon contrôleur en tête sur 6 instances au moins, et le bon signe sur 75~\% des 24 paires. Le résultat
+est \resultat{C16}{8 instances sur 8} et \resultat{C16}{23 paires sur 24} (Fig.~\ref{fig:m09e}).
+
+Le classement se transporte, y compris le résultat négatif. Sur F3, avec le même objectif vérifié, la formule bat
+aussi la politique RL sur la plateforme : \resultat{C16}{0,89 contre 0,66} et \resultat{C16}{0,82 contre 0,65} sur
+les deux instances. L'échec de P4 ne vient donc pas du simulateur : sur la pile réelle aussi, c'est la boucle rapide
+de v7 qui perd F3, à courir après une charge URLLC qui change toutes les 10 à 30~s. La seule victoire de LLM + RL sur
+la formule, sur une instance de F1a, est mince : 0,057 d'avance, juste au-delà du seuil de 0,05, alors que les deux
+répétitions de la formule y font 0,93 et 0,73. La paire manquée oppose LLM + RL au LLM seul ; elle avait été marquée
+« faible » avant l'exécution, parce que M09a avait montré qu'aucun simulateur ne reproduit le LLM seul
+(section~\ref{sec:calibration}). Sans ces paires faibles, 16 sur 16 tiennent. Sur F3, le statique et la formule font
+0,05 à 0,06 de moins sur la plateforme qu'en simulation : la cellule réelle y est un peu plus dure.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\linewidth]{M09e-pairs}
+  \caption{M09e : les 24 différences prédites, LLM + RL moins l'autre contrôleur, mesurées sur la plateforme. La
+    barre grise est ce que la prédiction permet : $\pm 0{,}15$ autour de 0 pour une égalité, au-delà de $+0{,}05$
+    (ou $-0{,}05$) pour un signe. Point plein : confirmé (23 sur 24) ; point creux : manqué.}
+  \label{fig:m09e}
+\end{figure}
+
+\subsection{La demande mesurée par le gNB}\label{sec:res-m10d}
+
+Jusqu'à M10d, le contrôleur recevait la charge offerte de chaque tranche du script de trafic, ce qu'un vrai gNB ne
+peut pas savoir. M10d la lui fait lire dans le volume PDCP, corrigé dans le gNB (section~\ref{sec:bug-kpm}). Un test
+de calibration, aux règles écrites d'avance, a d'abord vérifié que la mesure est bien une demande et pas un service :
+quand iperf3 envoie 30~Mb/s dans une tranche URLLC limitée à 5~PRB, PDCP lit \resultat{C24}{31~Mb/s} alors que la
+tranche n'en sert que \resultat{C24}{4}. Ce test a échoué une première fois, parce que sa fenêtre englobait le vidage
+de la file après l'arrêt de l'émetteur. Une révision consignée l'a limitée au temps d'émission, sur une nouvelle
+exécution plutôt qu'en renotant les mêmes données, et il est passé.
+
+Sur S1, l'hypothèse pré-enregistrée tient : LLM + RL tient l'objectif \resultat{C24}{0,956 du temps sur la demande
+mesurée, contre 0,953} sur le débit du script, pour une marge de \resultat{C24}{0,05} ; la formule fait
+\resultat{C24}{0,960 dans les deux cas}. Le coût est le temps : les deux exécutants réagissent \resultat{C24}{1 à 3~s}
+plus tard, car la mesure suit les arrivées réelles avec environ deux rapports de retard. Deux constats sont venus en
+plus (Fig.~\ref{fig:m10d}). Le débit du script, pris jusque-là pour la vérité, était faux pendant 7 à 33~s après
+chaque changement de segment sur les tranches à longue file : la session iperf3 suivante ne démarre qu'une fois sa
+poignée de main passée à travers cette file, et PDCP, lui, voyait juste. Et le mode « aveugle », qui prend le débit
+servi pour la demande, n'a pas échoué sur S1, contrairement à ce qui était attendu : l'objectif de S1 a une borne de
+latence, et chaque exécutant réagit directement à la latence. Ce résultat porte sur un seul scénario.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{M10d-s1-demand}
+  \caption{M10d, une exécution de S1 (LLM + formule). Gris plein : ce qu'iperf3 a réellement envoyé ; tireté : le
+    débit du segment, que le script annonçait ; couleur : le volume PDCP mesuré par le gNB ; pointillé : le débit
+    servi. Pour eMBB et BE, la session suivante démarre 7 à 33~s après le changement de segment, et seul PDCP le voit.}
+  \label{fig:m10d}
+\end{figure}
+
+\subsection{Le nouveau champion face à l'ancien}\label{sec:res-m16-plateforme}
+
+La porte de promotion est celle du simulateur ; la plateforme n'en fait pas partie. M16 a quand même vérifié, avec un
+protocole écrit d'avance, que v18 ne fait pas moins bien que v7 sur la cellule réelle. Les deux images de l'xApp RL
+portent le même code, vérifié par empreinte, et ne diffèrent que par la politique. Chaque scénario est joué en paires
+v7, v18 dos à dos, l'ordre alternant d'une paire à l'autre. Une paire compte si ses deux exécutions sont valides et si
+la cellule a porté au moins \constante{eval.m11b_testbed.MIN_PER_PRB}{0,68}~Mb/s par PRB dans chacune.
+
+Le premier passage a montré combien la cellule varie : elle a porté de 0,41 à 0,71~Mb/s par PRB d'une exécution à
+l'autre, et une seule paire sur 9 a compté. Le rejeu, prévu par le protocole, a porté 0,72 à 0,77~Mb/s par PRB, et 7
+de ses 8 paires ont compté ; la première répétition de S1 a échoué de nouveau et reste écartée, comme prévu. La
+médiane de v18 moins v7 sur l'intention notée vaut \resultat{C31}{+0,003 sur S1 (2 paires), 0,000 sur S2 (3) et
++0,010 sur S3 (3)} (Fig.~\ref{fig:m16}, panneau (d)). La règle appelle « meilleur » toute médiane au-dessus de 0,
+mais ces marges sont bien plus petites que le bruit d'une exécution à l'autre : le statique seul a varié de 0,70 à
+1,00 sur S3 en M11b. La lecture honnête est que v18 fait aussi bien que v7 sur la cellule réelle, sans plus ; son
+avance sur F3 en simulation (section~\ref{sec:res-m16}) n'a pas d'équivalent mesuré ici.
+
+\subsection{L'écart entre la simulation et la cellule}\label{sec:ecart}
+
+La calibration de M09a (section~\ref{sec:calibration}) a fait du simulateur un bon prédicteur du classement : M09e
+le confirme. Quatre écarts restent, et chacun a pesé sur un résultat.
+\begin{itemize}
+  \item \textbf{Le retard des KPI.} Sur la plateforme, un KPI arrive à la politique environ deux pas après la
+    seconde qu'il décrit (section~\ref{sec:backend-flexric}) ; le simulateur reproduit ce retard, dont un seul pas
+    est mesuré directement. Il pèse sur F3, où la charge change vite (section~\ref{sec:pourquoi-formule}), et il
+    s'ajoute au retard de la demande mesurée de M10d.
+  \item \textbf{L'oscillation.} Avec ce retard, la répartition de la politique oscillait sur la plateforme ; le
+    filtre de service à \constante{rl.runner.SERVED_SMOOTHING_ALPHA}{0,10} la calme. Sur S2, à la capacité mesurée,
+    l'oscillation du RL seul a doublé (écart type de la part d'eMBB de 0,09 à 0,13, contre 0,04 à 0,05 en M08c), et
+    chaque creux de la part d'URLLC y forme une file. Pourquoi elle double à 79~Mb/s n'est pas expliqué : les
+    entrées de la politique ont changé, et les causes n'ont pas été séparées.
+  \item \textbf{La capacité par PRB.} Elle vaut environ \resultat{C21}{0,654}~Mb/s par PRB en M07b, mais la cellule
+    a porté de 73,5 à 80,2~Mb/s selon la répartition, et de 0,41 à 0,77~Mb/s par PRB d'une exécution à l'autre en
+    M16. Une politique qui dimensionne une part à 1~Mb/s près, comme sur S3, tombe dans cette dispersion.
+  \item \textbf{La variabilité d'une exécution à l'autre.} Avec le même LLM, le même prompt et le même trafic, les
+    deux répétitions du LLM seul sur une instance de M09e ont fait 0,21 et 0,86. Trois répétitions, ou trois paires,
+    suffisent à voir un écart de 0,6 (S1 en M08d) ; elles ne suffisent pas à départager deux politiques proches, comme
+    v7 et v18.
+\end{itemize}
+La plateforme ajoute aussi des pannes que le simulateur n'a pas : en M09e, 10 exécutions sur 74 ont été invalides,
+dont 9 parce que l'échange de fin d'iperf3, qui passe en TCP par la tranche URLLC, se perdait quand sa file atteignait
+des secondes. Le score, calculé sur KPM, n'en dépend pas, mais ces exécutions ont dû être rejouées.
+
+\subsection{Ce qui n'a pas été rejoué sur la cellule}\label{sec:non-rejoue}
+
+Trois résultats restent sans vérification sur la plateforme. Les mesures de M17 et M18 portent sur l'étape d'analyse
+du texte (appels en direct et réponses enregistrées) et sur la boucle simulée ; les garde-fous ne changent rien en aval d'un
+objectif accepté, mais aucune exécution réelle ne les a encore traversés. La cellule au canal variable de M10 et la
+comparaison des apprenants de M14 n'existent qu'en simulation. Enfin, v18 n'a été comparé sur la plateforme qu'à v7 :
+la question « formule ou RL ? » n'y a été posée qu'avec v7, en M09e.

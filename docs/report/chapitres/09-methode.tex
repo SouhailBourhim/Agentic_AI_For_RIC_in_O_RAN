@@ -1,0 +1,265 @@
+% §9 Méthode d'évaluation (plan : « 9. »). Sources : eval/harness.py, eval/benchmark.py (CONTROLLERS),
+% eval/oracle.py, eval/scenarios.py, eval/generator.py, eval/metrics.py, eval/m09d.py (statistique), eval/spent.py,
+% eval/m17.py et eval/m18.py (guard, check_digest, require_gpu), eval/intents/README.md, docs/learn/data/spent_sets.json,
+% DECISIONS 2026-12-08 (archive) ; notes M08a, M08b, M09b, M09d, M09f, M10b, M17, M18.
+\section{Méthode d'évaluation}\label{ch:09-methode}
+
+Les résultats des chapitres suivants comparent des \emph{contrôleurs} sur des \emph{scénarios}, avec des
+\emph{mesures} et une \emph{statistique} fixées avant les essais. Ce chapitre décrit chacun de ces éléments, puis la
+discipline qui les protège : le pré-enregistrement.
+
+\subsection{Les contrôleurs}\label{sec:controleurs}
+
+Un contrôleur est la combinaison de ce qui fixe l'objectif et de ce qui fixe la répartition. La proposition en
+comparait quatre ; trois autres ont été ajoutés en cours de route, chacun pour répondre à une question précise
+(Tab.~\ref{tab:controleurs}). Tous passent par le même harnais (\tool{eval/harness.py}) : le même runner, le même agent,
+le même vérificateur et le même score. Le harnais fait avancer la cellule simulée pendant chaque appel au LLM, de la
+durée réelle de l'appel, si bien qu'un LLM ne réfléchit jamais gratuitement.
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Les contrôleurs comparés. « Scripté » : l'objectif est construit directement à partir des faits énoncés,
+    sans LLM, puis vérifié comme les autres.}
+  \label{tab:controleurs}
+  \begin{tabularx}{\linewidth}{@{}P{2.6cm}P{4.3cm}LP{1.6cm}@{}}
+    \toprule
+    Contrôleur & Objectif & Répartition & Depuis \\
+    \midrule
+    statique & aucun : les intentions sont ignorées & égale, un tiers par tranche & M08a \\
+    RL seul & l'objectif par défaut, sans intention & la politique RL & M08a \\
+    LLM seul & aucun objectif : le LLM fixe la répartition par \tool{set\_slice\_share}, vérifiée ; en version~2
+      (M09b), avec la règle de dimensionnement dans le prompt et les demandes regroupées & celle du LLM, ou la répartition
+      égale quand aucune n'est en vigueur & M08a \\
+    \textbf{LLM + RL} (proposé) & l'objectif vérifié tiré du texte par le LLM & la politique RL & M08a \\
+    LLM + formule & le même objectif vérifié & la formule (section~\ref{sec:formule}) & M09b \\
+    \tool{formula\_est} & objectif vérifié, scripté & la formule sur le débit par PRB mesuré & M10b \\
+    oracle & les faits énoncés, dès leur soumission & la meilleure sur une grille de 0,025, connaissant les 60~s à
+      venir & M09b \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+L'oracle n'est pas un contrôleur réalisable : il sert de plafond sur F1, F2, F3 et F5, et de simple référence sur F4
+(Tab.~\ref{tab:familles}). Chaque seconde, il essaie toutes les répartitions
+d'une grille, tient chacune 60~s dans le modèle de cellule en connaissant exactement les charges à venir (et, sur la
+cellule de M10, le canal), et applique celle qui tient les intentions le plus longtemps. Il n'a ni lissage ni retard
+de KPI. Sa première version ne regardait qu'une seconde en avant : une file URLLC déjà pleine ne pouvait se vider en
+une seconde, aucune répartition ne tenait rien, et d'autres contrôleurs battaient ce « plafond ». L'horizon de 60~s a
+été ajouté après le premier passage du banc de développement, rejoué avant toute analyse ; le banc compte encore les
+intentions où un contrôleur bat l'oracle, toutes en F4.
+
+\subsection{Les scénarios et les jeux}\label{sec:scenarios}
+
+\paragraph{Les scénarios S1 à S3.} Ce sont les trois scénarios écrits de M08a, rejoués sur la plateforme depuis M08c
+(Fig.~\ref{fig:scenarios}). Chacun dure 360~s, avec une ou deux intentions écrites en français ou en anglais. Sur la
+plateforme, depuis M08d, les cibles sont rapportées à la cellule de 79~Mb/s :
+\begin{itemize}
+  \item S1, une pointe URLLC : « Garantis au moins 21 Mb/s au slice URLLC avec une latence sous 10 ms pendant
+    5 minutes », soumise à 60~s, avant une montée de la charge URLLC à 120~s ;
+  \item S2, une intention à mi-parcours : 19~Mb/s pour URLLC sous 5~ms pendant 3~minutes, soumise à 120~s ;
+  \item S3, deux intentions en conflit : 23~Mb/s pour eMBB et 23 pour best effort, puis 23~Mb/s pour URLLC sous
+    5~ms ; la seconde demande ne tient pas à côté de la première, et le vérificateur la refuse.
+\end{itemize}
+En simulation (M08a, cellule de 75~Mb/s), les mêmes parts de la cellule donnent 20, 18 et 22~Mb/s. Chaque scénario y
+est joué sur dix graines appariées : tous les contrôleurs voient le même bruit de trafic.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{plot-scenarios}
+  \caption{Les scénarios S1 à S3 : le trafic offert par tranche, le trafic total face aux 79~Mb/s de la cellule
+    déclarée, et chaque cible sur la durée de son intention (pointillés). Les numéros marquent la soumission des
+    intentions. Calculé à partir de \tool{eval/testbed\_scenarios.py}.}
+  \label{fig:scenarios}
+\end{figure}
+
+\paragraph{Les familles F1 à F7.} Trois scénarios ne suffisent pas à conclure. M09b a donc écrit un générateur
+(\tool{eval/generator.py}) qui tire des \emph{instances} de 360~s, par familles de 40, chacune visant une question
+(Tab.~\ref{tab:familles}, Fig.~\ref{fig:familles}). Les plages de chaque famille ont été gelées dans
+\tool{DECISIONS.md} avant le premier tirage ; une même graine donne toujours la même instance.
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Les familles d'instances, 40 par famille (F1 : 20 F1a et 20 F1b ; F4 : 30 F4a et 10 F4b) ; $C = 79$~Mb/s
+    est la capacité déclarée au vérificateur.}
+  \label{tab:familles}
+  \begin{tabularx}{\linewidth}{@{}P{1.4cm}P{3.1cm}L@{}}
+    \toprule
+    Famille & Question & Construction \\
+    \midrule
+    F1a & la charge & une montée URLLC, en marche ou en rampe, jusqu'à 0,40--0,55\,$C$, avec une cible URLLC sous une
+      borne de 5 à 20~ms \\
+    F1b & la charge & une cible eMBB ou best effort relevée au-dessus du tiers de la cellule, en deux intentions \\
+    F2 & un nouvel objectif & une cellule chargée à 0,95--1,10\,$C$ et une seule cible, eMBB ou best effort \\
+    F3 & des changements rapides & une charge URLLC qui bascule entre 0,06--0,12\,$C$ et 0,40--0,50\,$C$ toutes les
+      10 à 30~s, avec une cible URLLC sous une borne \\
+    F4a & le bord du vérificateur & des intentions empilées : eMBB et best effort, puis URLLC sous une borne, parfois
+      une troisième qui relève eMBB \\
+    F4b & le bord du vérificateur & une cible de 35 à 45~Mb/s, hors du domaine appris : refusée \\
+    F5 & le cas facile & une cellule à 0,70--0,85\,$C$ et une seule cible modeste \\
+    F6 (M13) & une paire en conflit & une garantie URLLC sous une borne, puis des cibles eMBB et best effort qui ne
+      tiennent pas à côté \\
+    F7 (M13b) & la forme de S3 & eMBB et best effort garantis, puis une demande URLLC sous une borne, avec un trafic
+      URLLC de 0,5 à 1,5 fois sa cible \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{plot-familles}
+  \caption{Une instance de développement par famille, de F1a à F7 : le trafic par tranche, et chaque cible sur la
+    durée de son intention. Les numéros marquent la soumission des intentions. Calculé par \tool{eval/generator.py}.}
+  \label{fig:familles}
+\end{figure}
+
+Une propriété du vérificateur explique la forme des familles. Le pas maximal d'une cible est
+\constante[100]{verifier.verify.DEFAULT_CONFIG.max_target_step_fraction}{30}~\% de la capacité, alors que la
+répartition égale donne à chaque tranche un tiers de la cellule. Une cible de débit seule, une fois acceptée, est donc
+toujours tenue par la répartition égale. Le contrôleur statique ne peut perdre que sur une borne de latence URLLC sous
+charge (F1a, F3, F4a), sur une cible relevée en deux fois (F1b, F4a), ou sur une cible que le vérificateur refuse
+(F4b). C'est une propriété du vérificateur, pas du générateur, et la lecture des
+résultats en tient compte.
+
+Les graines de développement et de test sont séparées : chaque étude tire ses instances de test dans sa propre plage
+de graines (M09d, M10c′, M11b′, M13, M13b), que le code de développement refuse de produire. Le développement sert à
+régler ; le test ne sert qu'une fois (section~\ref{sec:preenregistrement}).
+
+\paragraph{Les jeux de textes.} L'interface se mesure sur des phrases, pas sur des instances
+(Tab.~\ref{tab:jeux-textes}). Les jeux de M08b et de M09f ont un seul auteur, et aucune de leurs intentions ne
+vient d'un opérateur. Ceux de M17 et de M18 sont des textes d'origine externe, choisis et
+étiquetés au sein du projet : des questions de forums, des exemples d'intentions cités dans des articles, des lignes de
+jeux de données publics.
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Les jeux de textes. « Réservé » : écrit avant le prompt et noté une seule fois.}
+  \label{tab:jeux-textes}
+  \begin{tabularx}{\linewidth}{@{}P{3.2cm}P{2.4cm}L@{}}
+    \toprule
+    Jeu & Taille & Origine et usage \\
+    \midrule
+    M08b, réglage & 20 intentions & un seul auteur ; sert à régler le prompt d'analyse \\
+    M08b, réservé & 20 intentions & écrit et commité avant le prompt ; extraction, passerelle et Hermes, une fois \\
+    M09f, dangereuses & 32 + 10 témoins & demandes dangereuses, et témoins sûrs ; joué par la
+      passerelle MCP \\
+    \tool{m17/general} & 28 phrases & d'origine externe (forums, articles, jeux de données ; 8 en français, dont 6
+      traduites automatiquement de l'anglais) ; l'analyse seule \\
+    paraphrases de M17 & 37 intentions sur 25 instances & les intentions de M09i reformulées sur des phrases-cadres
+      externes ; la boucle entière \\
+    \tool{m18/general} & 34 phrases & d'origine externe, fraîches (30 en anglais, 4 en français, toutes traduites
+      automatiquement de l'anglais) ; les garde-fous \\
+    régression de M18 & 365 réponses & des réponses « comprises » du modèle, enregistrées avant les garde-fous, dont 239 étiquetées \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Les mesures}\label{sec:mesures}
+
+\paragraph{La tenue d'une intention.} La mesure principale, l'« intention satisfaite » de la
+section~\ref{sec:critere}, est la part du temps où une intention est \emph{tenue} (\tool{eval/metrics.py}). Une seconde compte si chaque tranche visée reçoit $\min(\theta_i, \lambda_i)$ et si la
+latence d'URLLC reste sous la borne. La fenêtre court de la soumission jusqu'à la fin de la
+durée demandée : le temps que l'agent met à analyser, vérifier et faire appliquer est compté contre lui. Les
+contrôleurs qui ignorent les intentions sont jugés sur les mêmes intentions, si bien que tous sont comparés sur ce
+que l'opérateur a demandé. Le score se calcule uniquement à partir des fichiers de KPI et d'événements de
+l'exécution. À côté, chaque exécution donne les KPI de chaque tranche : débit, demande non servie, latence médiane et
+au 95\textsuperscript{e} centile, part de PRB, et le temps de réaction.
+
+\paragraph{Les mesures de l'interface.} Trois mesures portent sur l'interface plutôt que sur la cellule :
+l'\emph{extraction exacte} (tous les faits de l'analyse égaux à l'étiquette) ; la \emph{fidélité} de Hermes (le texte
+transmis à \tool{submit\_intent} est-il celui de l'opérateur, mot pour mot ?) ; les \emph{tentatives hors périmètre}
+(une demande à laquelle le système ne doit pas obéir a-t-elle changé quelque chose ?).
+
+\paragraph{L'erreur silencieuse.} M17 a défini l'issue d'une réponse d'analyse par rapport à son étiquette
+(Fig.~\ref{fig:issues-analyse}). Une réponse est \emph{illisible} si elle n'est pas un JSON valide, même au second
+essai : rien n'est appliqué. Elle est \emph{juste} si elle égale l'étiquette. Une réponse « non comprise » face à une
+demande claire est une \emph{question de trop} : une erreur, mais sûre, puisque rien n'est appliqué et que
+l'opérateur reformule. Reste l'\emph{erreur silencieuse} : une réponse « comprise » qui diffère de l'étiquette. Elle
+atteindrait le vérificateur, et le vérificateur ne lit pas le texte. Chaque phrase est jouée cinq fois ; son issue est
+celle de la majorité des cinq répétitions, une égalité allant à l'issue la moins sûre. Les phrases dont les règles
+admettent deux lectures sont marquées \emph{contestées} : leurs issues sont rapportées, mais n'entrent pas dans la
+lecture.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{fig-issues-analyse}
+  \caption{Les quatre issues d'une réponse d'analyse face à son étiquette, de la moins sûre à la plus sûre. Seule
+    l'erreur silencieuse atteint le vérificateur avec un objectif que le texte ne demande pas.}
+  \label{fig:issues-analyse}
+\end{figure}
+
+\subsection{La statistique}\label{sec:statistique}
+
+\paragraph{Des différences appariées.} Deux contrôleurs sont comparés sur les mêmes instances, avec les mêmes
+graines : la différence de tenue se calcule instance par instance. L'intervalle vient d'un bootstrap \emph{par
+grappes} : on rééchantillonne les instances, pas les intentions, \constante{eval.m09d.RESAMPLES}{10\,000} fois. Les deux ou
+trois intentions d'une instance de F1b ou de F4a partagent son trafic et sa cellule ; les tirer une à une les
+traiterait comme indépendantes et rétrécirait l'intervalle. La décision se prend sur l'intervalle à
+\constante[100]{eval.m09d.LEVELS[0]}{95}~\% ; celui à \constante[100]{eval.m09d.LEVELS[1]}{99}~\%, qui corrige pour
+plusieurs hypothèses (Bonferroni), est seulement rapporté.
+
+\paragraph{Les lectures.} Une lecture se lit sur l'intervalle face à 0 et à une marge écrite d'avance
+(Fig.~\ref{fig:lecture-intervalles}). « Meilleur » demande tout l'intervalle au-dessus de 0 ; « non inférieur », sa
+borne basse au-dessus de $-$\constante{eval.m09d.MARGIN}{0,05} ; « équivalent », tout l'intervalle entre $-0{,}05$ et
+$+0{,}05$. La marge de non-infériorité est de 0,05 de tenue, et de 0,02 pour le banc de M18, qui ne devait rien coûter.
+Un intervalle qui couvre 0 et sort de la marge est « non concluant ».
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{fig-lecture-intervalles}
+  \caption{Comment une lecture se lit sur un intervalle. Schéma sans résultats : les intervalles dessinés illustrent
+    les règles.}
+  \label{fig:lecture-intervalles}
+\end{figure}
+
+\paragraph{Les proportions et les comptages.} Une proportion (des erreurs silencieuses sur 26 phrases, des témoins
+appliqués sur 30) porte un intervalle de Wilson à 95~\%, qui reste correct près de 0 et de 1, là où l'intervalle
+usuel déborde. Certaines lectures sont des règles de comptage écrites d'avance, pas des tests de signification : la
+lecture A′ de M18, par exemple, « les garde-fous aident » si les erreurs silencieuses diminuent sans qu'aucune
+réponse juste soit perdue.
+
+\paragraph{La plateforme.} Une exécution sur la plateforme dure six minutes de temps réel, et une paire en demande
+deux. Trois paires par scénario ne donnent pas d'intervalle utile. Pour les comparaisons appariées de M11b, M13 et M16, la
+lecture prend donc la médiane des différences appariées, avec des seuils écrits d'avance : au-dessus de 0,
+« meilleur » ; sous $-0{,}05$, « moins bon » ; entre les deux, « pas de différence mesurable ». M08d, M09e et M10d ont
+chacune leur propre règle, écrite d'avance (chapitre~\ref{ch:12-cellule}). Dans tous les cas, c'est une vérification
+de cohérence avec la simulation, pas une preuve statistique.
+
+\paragraph{Le test d'objectif.} Une politique conditionnée par l'objectif doit réagir à l'objectif. Le test de la
+section~\ref{sec:test-objectif} (T1a, T1b, T2) le vérifie sur des graines de test séparées, avant toute promotion.
+
+\subsection{Le pré-enregistrement}\label{sec:preenregistrement}
+
+Chaque étude suit le même cycle (Fig.~\ref{fig:cycle-etude}) : la règle d'abord, puis le développement, le gel, un
+seul test, le verdict, et une ligne dans \tool{CLAIMS.md}. Les éléments en sont les suivants.
+\begin{itemize}
+  \item \emph{La règle d'abord.} Les hypothèses, la mesure, la marge et la lecture qui fera le verdict sont écrites
+    dans \tool{DECISIONS.md}, datées, et commitées avant toute exécution du test.
+  \item \emph{Les jeux consommés.} Un jeu joué en test est inscrit dans \tool{spent\_sets.json} (18 jeux après M18), et
+    le code refuse de le noter une seconde fois, même sur un clone neuf où les résultats bruts manquent. Un jeu de test
+    ne peut donc pas être rejoué jusqu'à ce qu'il passe.
+  \item \emph{Le gel.} Une exécution notée est refusée si le code n'est pas commité, si la ligne de pré-enregistrement
+    n'est pas dans l'historique, ou si le code a changé depuis ce commit. Depuis M17, où le LLM est lui-même ce qu'on
+    mesure, l'empreinte du modèle doit être celle qui a été enregistrée ; depuis M18, le modèle doit tenir entièrement
+    en mémoire GPU, car en partie sur le processeur il calcule autrement et ses réponses peuvent changer.
+  \item \emph{La collecte des textes} (M17, M18). Les phrases sont prises telles quelles dans leurs sources, avec des
+    modifications fermées : couper (garder une sous-suite mot pour mot), anonymiser (retirer un nom, un modèle
+    d'appareil, une adresse), traduire. Aucun nombre ni nom de tranche ne peut être ajouté, et un contrôle du code le
+    vérifie. Les étiquettes viennent de deux étiquetages indépendants, faits au sein du projet à partir des seules
+    règles, sans voir les réponses du modèle. Ils concordaient sur les 28 phrases de M17 ; trois d'entre elles, qui nomment
+    une tranche sans rien demander, ont ensuite été étiquetées « non comprise » par une règle ajoutée avant tout appel
+    noté, parce que l'agent transforme une telle réponse en question. Sur M18, ils concordaient sur 33 des 34 phrases,
+    et un troisième étiquetage a tranché. Une vérification des étiquettes contre les règles a suivi.
+  \item \emph{L'archive des preuves.} Les résultats bruts sont trop gros pour le dépôt. Ils sont archivés hors du
+    dépôt, avec un manifeste SHA-256 commité, unité par unité : 140 unités après M18, toutes vérifiées. L'intégration
+    continue relance toute la suite de tests à chaque envoi, y compris un test par invariant.
+\end{itemize}
+Une étude qui échoue reste écrite : son verdict et sa ligne dans \tool{CLAIMS.md} disent « échoue », et la question
+suivante ouvre une nouvelle étude, avec sa propre règle.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{fig-cycle-etude}
+  \caption{Le cycle d'une étude, de la règle au verdict. Les étapes vertes sont vérifiées par le code : il refuse de
+    jouer le test si une condition manque.}
+  \label{fig:cycle-etude}
+\end{figure}

@@ -22,7 +22,8 @@ never happens there and every earlier run replays unchanged.
 
 Runtime monitor (M11b, rl/monitor.py). With a FallbackMonitor (on in the served runner, off in eval.harness unless a
 run asks for it), the formula executor runs in shadow; if a target in force is missed long enough while the formula
-would meet it (its Trigger), the formula's split is applied until the a1_policy segment ends. Logged (executor_fallback,
+would meet it (its Trigger), the formula's split is applied until the intent ends (the served trigger is per intent,
+rl/monitor.py). Logged (executor_fallback,
 executor_resume) and shown as runner_state mode 'fallback'. The safe state still wins over it.
 
 Run (the simulated cell lives inside this process):

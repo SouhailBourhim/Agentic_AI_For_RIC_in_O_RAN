@@ -1,0 +1,146 @@
+% §5 Le simulateur (plan : « 5. Le simulateur »). Sources : sim/cell.py, sim/traffic.py, sim/channel.py,
+% eval/sim_profiles.py, backends/sim.py ; notes M01, M09a, M10a ; docs/learn/data/M09a-calibration.csv ;
+% DECISIONS 2026-11-07 (79 Mb/s) et 2026-11-08 (verdict de M09a).
+\section{Le simulateur}\label{ch:05-simulateur}
+
+Le simulateur sert deux fois. Il est l'environnement d'entraînement de la politique RL, et il est l'instrument rapide
+de l'évaluation : un scénario de six minutes s'y joue en quelques secondes, contre sept minutes par exécution sur la
+plateforme. Il ne vaut pour le second usage que s'il reproduit la plateforme ; la section~\ref{sec:calibration} dit
+comment cela a été vérifié.
+
+\subsection{Le modèle de file fluide}\label{sec:file-fluide}
+
+Chaque tranche est une file \emph{fluide} : le trafic est un débit qui remplit un réservoir, l'arriéré, vidé au débit
+que permettent les PRB de la tranche (Fig.~\ref{fig:file}). Il n'y a pas de paquets. Pour une tranche de part $a$ dans
+une cellule de capacité $C$, avec une charge offerte $\lambda$, un arriéré $B$ et un pas $\Delta t$ :
+\begin{align}
+  S  &= \min\bigl(B + \lambda\,\Delta t,\; a\,C\,\Delta t\bigr), \label{eq:servi}\\
+  B' &= \min\bigl(B + \lambda\,\Delta t - S,\; B_{\max}\bigr), \label{eq:arriere}\\
+  L  &= \frac{L_0}{1 - \rho} + \frac{1000\,B'}{a\,C}, \qquad \rho = \min\Bigl(\frac{\lambda}{a\,C},\;
+        \rho_{\max}\Bigr). \label{eq:latence}
+\end{align}
+Le volume servi $S$ est ce qui attend, dans la limite de ce que portent les PRB ; ce qui dépasse le tampon $B_{\max}$
+est perdu ; le débit mesuré est $S/\Delta t$. La latence $L$, en ms, a deux termes. Le premier est le temps de séjour
+d'une file M/M/1, où la latence de base $L_0$ tient le rôle du temps de service et $\rho$ la charge de la tranche,
+plafonnée à $\rho_{\max} = \constante{sim.cell.CellConfig.max_utilisation}{0,95}$ pour que le terme reste fini. Le
+second est le temps qu'il faut pour vider l'arriéré restant. Au-delà de la saturation, c'est lui qui croît.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{fig-file}
+  \caption{La file fluide d'une tranche pendant un pas d'une seconde : ce qui arrive, ce qui est servi, ce qui reste
+    et ce qui est perdu, avec les équations (\ref{eq:servi}) à (\ref{eq:latence}).}
+  \label{fig:file}
+\end{figure}
+
+Les valeurs dépendent de la cellule. La cellule de M01, celle des valeurs par défaut du code, a un tampon de
+\constante{sim.cell.CellConfig.max_backlog_mb}{50}~Mb par tranche et des latences de base de 10, 2 et 20~ms pour eMBB,
+URLLC et BE. La cellule calibrée de M09a, celle de v18 et des bancs d'évaluation, prend ses valeurs sur la plateforme
+(section~\ref{sec:calibration}) et utilise le modèle « plat » : la latence y reste à sa valeur de base jusqu'à la
+saturation, et seul le terme de vidage s'y ajoute. C'est ce que la plateforme a montré : le délai RLC mesuré ne
+croît pas avec la charge tant que la tranche n'est pas saturée.
+
+Pourquoi un modèle fluide plutôt qu'un simulateur de paquets ? La décision se prend chaque seconde, sur des moyennes
+d'une seconde, et ce sont ces moyennes que la politique voit et que le critère juge. Un modèle de file à l'échelle de la
+seconde garde ce qui compte pour cette décision : la capacité partagée, l'arriéré qui se forme et se vide, la latence
+qui monte avec lui. Il tourne assez vite pour des centaines de milliers de pas d'entraînement par politique et des
+milliers de scénarios d'évaluation. Ce qu'il ne modélise pas (l'ordonnancement par créneau, HARQ) est présent sur la
+plateforme ; le comportement de TCP n'est étudié nulle part, le trafic étant de l'UDP à débit fixé.
+
+\subsection{Le trafic et les mesures}\label{sec:trafic}
+
+La charge offerte de chaque tranche suit l'un de quatre profils : constante, pic, rampe, ou constante par morceaux.
+Le dernier rejoue les segments à débit constant qu'iperf3 joue sur la plateforme. Les charges s'expriment en fractions
+de la capacité, pour que les scénarios gardent leur sens quand la capacité change. Un bruit aléatoire s'ajoute à la
+charge, presque nul sur le profil calibré comme le débit constant d'iperf3 ; il est tiré d'un générateur à graine,
+pour qu'une exécution se rejoue à l'identique. Enfin, sur le profil calibré,
+les KPI arrivent à la politique avec \constante{eval.sim_profiles.KPI_DELAY_TICKS}{2}~pas de retard, celui qui
+reproduit l'oscillation vue sur la plateforme (M07b, où un seul de ces pas est mesuré directement) ; c'est le backend simulé qui les retarde, pas la cellule.
+
+\subsection{La calibration sur la plateforme}\label{sec:calibration}
+
+M09a a réglé un second profil de la cellule sur la plateforme, puis l'a jugé contre elle, avec des règles écrites avant
+tout calcul. Les paramètres viennent des seules exécutions à répartition fixe de M08c et M08d, où aucun contrôleur ne
+décide, si bien qu'aucun score de contrôleur n'entre dans la calibration\footnote{\tool{eval/calibrate.py} ; valeurs
+dans \tool{docs/learn/data/M09a-calibration.csv}.} :
+\begin{itemize}
+  \item la latence de base est la médiane du délai RLC sur les secondes où la tranche est remplie à 80~\% au plus :
+    environ 0,6~ms pour chaque tranche, loin des 2 à 20~ms de la cellule M01 ;
+  \item le tampon est le 95\textsuperscript{e} centile du produit délai $\times$ débit sur les secondes saturées :
+    environ 408~Mb, huit fois celui de M01 ;
+  \item la capacité réelle est tirée pour chaque graine dans la plage mesurée pendant l'étude rejouée (73,5 à
+    80,2~Mb/s pour M08d, 78,2 à 84,7 pour M08c), et le vérificateur et la politique reçoivent la capacité que cette
+    étude leur donnait (79~Mb/s, mesurée en M08d, ou 69 en M08c) ; le profil retenu ensuite, pour M09 et M10, est
+    celui de M08d.
+\end{itemize}
+
+Le profil a ensuite été jugé en rejouant les scénarios de M08c et M08d :
+\resultat{C23}{72}~exécutions de la plateforme, face à 240~exécutions simulées. La règle exigeait deux choses : l'ordre
+des contrôleurs juste dans au moins 7 des 8 panneaux (un panneau échoue si une paire de contrôleurs est rangée dans un
+sens sur la plateforme et dans l'autre en simulation, chaque fois avec plus de 0,05 d'écart), et au moins 26 des
+32 cellules à moins de 0,15 près. La première tentative a échoué. Le diagnostic a trouvé que le simulateur montrait à
+l'agent une horloge d'une autre forme : « 61~s » là où la plateforme affichait un temps absolu, et le LLM a lu ce nombre
+comme une fenêtre de mesure. La seconde et dernière tentative permise, avec la même horloge que la plateforme, a passé :
+l'ordre est juste dans \resultat{C23}{8 panneaux sur 8} et 27 cellules sur 32 sont à moins de 0,15 près
+(Fig.~\ref{fig:m09a}). Un écart reste, que nul simulateur ne peut combler : le contrôleur « LLM seul » ne se reproduit
+pas, parce que ses décisions dépendent de détails de son entrée qui ne disent rien de la cellule, comme la forme
+de l'horloge l'a montré.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{M09a-panels}
+  \caption{La calibration, seconde tentative : un panneau par objectif et par étude, les 10 graines du simulateur en
+    points, la médiane de la plateforme en losange noir. La dispersion des points vient surtout de la capacité tirée
+    pour chaque graine. Données : \tool{docs/learn/data/M09a-validation.csv}.}
+  \label{fig:m09a}
+\end{figure}
+
+\subsection{Une cellule plus difficile : le canal radio}\label{sec:canal}
+
+Sur la cellule calibrée, chaque PRB porte le même débit, et la charge est connue. La bonne répartition y est donc une
+division : la cible d'une tranche sur la capacité. C'est pourquoi la formule écrite à la main y bat v7, la politique de
+l'époque (chapitre~\ref{ch:11-simulation}). M10a a construit une cellule où la capacité n'est plus un nombre connu, en donnant
+un canal radio à l'UE de chaque tranche \cite{3gpp_tr_38901,3gpp_tr_36942} :
+\begin{enumerate}
+  \item chaque UE a un SINR moyen tiré uniformément entre \constante{sim.channel.MEAN_SINR_DB[0]}{10} et
+    \constante{sim.channel.MEAN_SINR_DB[1]}{20}~dB, du bord de la cellule à son centre, et une vitesse de
+    \constante{sim.channel.SPEEDS_KMH[0]}{3} ou \constante{sim.channel.SPEEDS_KMH[1]}{30}~km/h ;
+  \item autour de cette moyenne, un masquage gaussien en dB, d'écart type \constante{sim.channel.SHADOWING_SIGMA_DB}{6}~dB,
+    corrélé dans le temps comme un processus AR(1) : la corrélation sur une seconde vaut $e^{-v\,\Delta t/d}$, avec une
+    distance de décorrélation $d = \constante{sim.channel.DECORRELATION_M}{50}$~m. Ce sont les valeurs du scénario
+    UMa NLOS de TR 38.901 (tableau 7.4.1-1 pour l'écart type, tableau 7.5-6 pour la distance). Un piéton garde son
+    masquage environ une minute, un véhicule environ six secondes ;
+  \item le SINR donne une efficacité spectrale par la borne de Shannon atténuée et tronquée de TR 36.942 (annexe A,
+    tableau A.1, voie descendante) : $\constante{sim.channel.SHANNON_ALPHA}{0,6}\,\log_2(1 + \mathrm{SINR})$, nulle
+    sous \constante{sim.channel.SINR_MIN_DB}{−10}~dB, plafonnée à
+    \constante{sim.channel.MAX_EFFICIENCY_BPS_HZ}{4,4}~b/s/Hz ;
+  \item cette efficacité est divisée par sa moyenne sur tous les UE et toutes les secondes possibles,
+    \constante{sim.channel.MEAN_EFFICIENCY_BPS_HZ}{2,9622}~b/s/Hz. Le facteur obtenu multiplie le débit des PRB de la
+    tranche ; il vaut 1 en moyenne, si bien que la cellule porte en moyenne la capacité déclarée, mais l'UE d'une
+    tranche peut rester à 0,7 et celui d'une autre à 1,25 pendant toute une exécution.
+\end{enumerate}
+
+Une première version, avec des SINR moyens de 8 à 18~dB, a échoué au contrôle de difficulté écrit d'avance : même
+l'oracle, qui connaît l'avenir, tenait trop peu d'intentions. La seule révision prévue a relevé la plage de 2~dB et a
+échoué de nouveau : l'oracle tenait 0,90 de la fenêtre sur \resultat{C18}{57,8 puis 61,5}~\% des intentions, pour
+\resultat{C18}{80}~\% exigés. M10 s'est arrêté là, comme prévu ; la comparaison du chapitre~\ref{ch:11-simulation}
+(M10c′) est une expérience pré-enregistrée à part, sur la cellule révisée et sans la famille F4. Le canal de chaque exécution est tiré en entier avant qu'elle commence, sur son propre flux
+aléatoire, si bien que les tirages de charge, l'anticipation de l'oracle et tous les résultats antérieurs restent
+identiques.
+
+Ce que cela change : le débit d'un PRB varie d'une tranche à l'autre et dans le temps, donc la capacité réelle de
+chaque tranche s'écarte de ce que le vérificateur et les contrôleurs croient (Fig.~\ref{fig:m10a}). Un exécutant doit
+désormais estimer, à partir de ce qu'il mesure, combien de PRB il faut pour tenir une cible. Le chapitre~\ref{ch:11-simulation}
+dit si la politique RL en tire un avantage.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{plot-canal}
+  \caption{Le facteur de canal de la cellule de M10, à sa révision finale (SINR moyens de 10 à 20~dB), tiré par le
+    code du simulateur. (a) Les trois UE d'une exécution : l'UE d'URLLC, à 3~km/h près du gNB, reste haut et souvent
+    au plafond ; ceux d'eMBB et de BE, à 30~km/h, varient de moitié en quelques secondes. Le tireté à 1 est ce que le
+    vérificateur et chaque contrôleur supposent. (b) Toutes les secondes de 2000 graines : moyenne 1 par
+    construction, avec une barre au plafond de 4,4~b/s/Hz. (c) La moyenne de chaque UE sur son exécution : la part
+    qu'une estimation en ligne peut apprendre et qu'une capacité déclarée fixe ignore.}
+  \label{fig:m10a}
+\end{figure}

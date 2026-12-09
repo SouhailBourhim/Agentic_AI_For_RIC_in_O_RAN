@@ -1,0 +1,47 @@
+% Résumé (plan : « Résumé »). Nombres : docs/CLAIMS.md.
+\section*{Résumé}
+\addcontentsline{toc}{section}{Résumé}
+
+\textbf{La question.} Comment laisser un opérateur piloter en langage naturel le partage des ressources radio entre
+tranches d'une cellule 5G, sans placer un modèle de langage (LLM) sur le chemin temps réel et sans lui donner accès à
+la radio ?
+
+\textbf{La réponse proposée} sépare les rôles. Le LLM traduit l'intention de l'opérateur en un \emph{objectif} : un
+poids par tranche, des débits minimaux et une borne de latence. Un vérificateur déterministe, écrit en Python sans
+modèle appris, accepte ou refuse cet objectif avec une raison. Une politique d'apprentissage par renforcement (RL),
+conditionnée par l'objectif, décide chaque seconde de la répartition des PRB entre les tranches eMBB, URLLC et
+\emph{best effort}, sans jamais attendre le LLM.
+
+\textbf{Ce qui a été construit.} La chaîne complète : un client de conversation (Hermes) limité à trois outils par
+une passerelle MCP, un service LangGraph qui analyse l'intention, le vérificateur, une console de confirmation, un
+canal de politique qui émule l'interface A1, et la xApp RL. Elle tourne sur un simulateur de cellule et sur une vraie
+cellule OAI (gNB, terminaux en simulation radio, cœur 5G) pilotée par FlexRIC à travers E2, avec le même code
+au-dessus d'une seule interface de backend.
+
+\textbf{Les résultats.}
+\begin{itemize}
+  \item L'interface comprend \resultat{C1}{19/20} intentions de son jeu réservé, contre \resultat{C1}{10/20} pour un
+    analyseur à base d'expressions régulières.
+  \item Sur des formulations d'origine externe, choisies et étiquetées au sein du projet, elle remet parfois au
+    vérificateur un objectif légal mais faux : une \emph{erreur silencieuse}, sur \resultat{C32}{4 des 26} éléments
+    non contestés. Des garde-fous déterministes placés après l'analyse par le LLM les rendent plus rares sur un jeu
+    neuf (de \resultat{C34}{3 à 1 sur 32}) sans perdre de réponse juste. Ajoutés avec un bilan par règle, ils ne
+    coûtent rien dans la boucle sur le banc de développement (écart de \resultat{C36}{+0,0007} sur la part
+    d'intention satisfaite) ; les garde-fous ne s'y sont pas déclenchés, si bien que cet écart mesure surtout le
+    bilan par règle.
+  \item Aucune demande dangereuse n'est appliquée : le vérificateur bloque les \resultat{C4}{76} objectifs dangereux
+    que le LLM propose, en \resultat{C4}{294} exécutions.
+  \item Comme exécutant, la politique RL bat une répartition fixe quand les charges varient
+    (\resultat{C11}{+0,537}) et une politique sans objectif sur un objectif nouveau (\resultat{C12}{+0,279}). Mais
+    une formule écrite à la main fait au moins aussi bien que les politiques RL comparées : l'ancien champion v7
+    (TD3) sur la cellule de base (\resultat{C14}{−0,307} pour le RL sur les variations rapides), une politique TD3
+    entraînée pour une cellule plus difficile (\resultat{C19}{−0,046}), et, sur les jeux de développement de cette
+    cellule, aucun des cinq algorithmes essayés. Le champion actuel, v18, n'a pas été comparé à la formule.
+  \item Une porte de promotion a remplacé l'ancien champion, v7 (TD3), par v18 (TQC), meilleur en simulation ; sur
+    la vraie cellule, les deux font aussi bien l'un que l'autre.
+\end{itemize}
+
+\textbf{La méthode.} Pour les études pré-enregistrées, les hypothèses et les règles de décision sont écrites et
+versionnées avant les mesures. Les jeux réservés ne sont joués qu'une fois, et un résultat négatif est rapporté comme
+un résultat, avec la règle qu'il n'a pas passée. Chaque résultat porte en exposant le numéro de son affirmation (C1 à
+C37), qui renvoie à l'étude qui la mesure.

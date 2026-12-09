@@ -1,0 +1,155 @@
+% Annexe D : l'apprentissage en détail. Complète le chapitre 6 (hyperparamètres partagés, lignée, porte) sans le
+% répéter : l'environnement d'entraînement depuis M09c, le tableau des recettes (rl/m09.py RECIPES), les réglages des
+% apprenants de M14 et M16 (rl/algos.py CONFIGS), le calendrier de validation et l'historique du registre (notes M02c,
+% M04a, M09c, M16 ; DECISIONS 2026-12-03). Le registre lui-même (var/) n'a pas été lu.
+\section{L'apprentissage en détail}\label{ann:apprentissage}
+
+Le chapitre~\ref{ch:06-rl} donne les hyperparamètres partagés (section~\ref{sec:hyperparametres}), la lignée des recettes
+(section~\ref{sec:recettes}) et la porte de promotion (section~\ref{sec:porte}). Cette annexe donne le reste : ce que
+l'environnement d'entraînement change depuis M09c, chaque recette telle que le code la définit, les réglages des
+apprenants comparés, et l'historique du registre.
+
+\paragraph{L'environnement d'entraînement depuis M09c.} À partir de M09c, la politique s'entraîne sur la cellule telle
+qu'elle la rencontrera (\tool{rl/m09.py}, Tab.~\ref{tab:env-entrainement}). Une politique antérieure, v7 comprise,
+voyait des KPI à jour, une cellule M/M/1 exactement conforme à ce qu'on lui annonçait, et le filtre à 0,25.
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Ce que l'entraînement fait varier depuis M09c, et pourquoi.}
+  \label{tab:env-entrainement}
+  \begin{tabularx}{\linewidth}{@{}P{3.9cm}P{2.6cm}L@{}}
+    \toprule
+    Élément & Valeur & Raison \\
+    \midrule
+    durée d'un épisode & \constante{rl.m09.EPISODE_STEPS}{120} pas & assez pour un historique de 30~s, quelques
+      bascules de charge et une expiration \\
+    cellule & calibrée (M09a) & capacité vraie tirée par épisode entre 73,5 et 80,2~Mb/s, alors que la politique
+      en reçoit 79 \\
+    retard des KPI & \constante{rl.m09.KPI_DELAY_RANGE[0]}{1} à \constante{rl.m09.KPI_DELAY_RANGE[1]}{3} pas, tiré
+      par épisode & ceux de la plateforme arrivent avec deux pas de retard \\
+    filtre de la répartition & $\alpha =$ \constante{rl.runner.SERVED_SMOOTHING_ALPHA}{0,10} & le filtre avec lequel
+      la politique est servie \\
+    changement d'objectif & probabilité \constante{rl.m09.SWITCH_PROB}{0,02} par pas, dont
+      \constante[100]{rl.m09.EXPIRY_SHARE}{50}~\% de retours à l'objectif par défaut & un changement toutes les
+      50~s environ ; un retour imite une intention qui expire \\
+    charges intermittentes & sur \constante[100]{rl.m09.TOGGLE_PROB}{25}~\% des tranches, phases de 5 à 40~s & les
+      changements rapides de F3, sans jamais reprendre les instances du générateur \\
+    réétiquetage (depuis M02b) & 80~\% de chaque lot & un objectif tiré au hasard remplace celui de la transition,
+      pour couvrir l'espace des objectifs \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Les recettes.} Une recette ne fixe que ce qui la distingue ; tout le reste est partagé
+(Tab.~\ref{tab:recettes}). Les options de M09h valent, sauf mention : coût de changement nul, bruit gaussien,
+$\gamma = 0{,}95$, pas de répartition appliquée dans l'observation, pas de terme résiduel, pas d'efficacité mesurée,
+filtre de service.
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}P{2.4cm}LP{1.2cm}P{1.6cm}@{}}
+  \caption{Les recettes de \tool{rl/m09.py}. « Entrées » : la taille de l'observation.}\label{tab:recettes} \\
+  \toprule
+  Recette & Ce qu'elle fixe & Entrées & Étude \\
+  \midrule
+  \endfirsthead
+  \toprule
+  Recette & Ce qu'elle fixe & Entrées & Étude \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endlastfoot
+  \tool{v8} & cellule calibrée, récompense v3 (qui fait payer le surplus tant qu'une cible est manquée), historique de
+    charge & 25 & M09c \\
+  \tool{v8\_mm1} & la même sur la cellule M/M/1 de M01 & 25 & M09c \\
+  \tool{v8\_nooverserve} & la même avec la récompense v1 ; retenue au premier tour & 25 & M09c \\
+  \tool{v8\_nohistory} & la même sans l'historique de charge & 22 & M09c \\
+  \tool{v9} & \tool{v8\_nooverserve}, plus un coût de changement (\constante{rl.m09.SWITCH_COST}{1} fois la part de
+    la cellule déplacée), un bruit d'Ornstein-Uhlenbeck ($\theta = \constante{rl.m09.OU_THETA}{0,1}$,
+    $\sigma = \constante{rl.m09.OU_SIGMA}{0,1}$), la répartition appliquée au pas précédent, et
+    $\gamma = \constante{rl.m09.V9_GAMMA}{0,98}$ & 28 & M09h \\
+  \tool{v9\_noswitch} & \tool{v9} sans le coût de changement ; retenue au tour de développement, puis recette de
+    M16 & 28 & M09h, M16 \\
+  \tool{v9\_noou} & \tool{v9} avec un bruit gaussien & 28 & M09h \\
+  \tool{v9\_noapplied} & \tool{v9} sans la répartition appliquée & 25 & M09h \\
+  \tool{v9\_gamma95} & \tool{v9} avec $\gamma = 0{,}95$ & 28 & M09h \\
+  \tool{v9\_residual} & \tool{v9}, la politique apprenant une correction bornée de la répartition de la formule &
+    28 & M09h \\
+  \tool{m10c} & \tool{v9\_noswitch} sur la cellule de M10, avec l'efficacité mesurée de chaque tranche, le filtre à
+    $\alpha = \constante{rl.m09.M10C_ALPHA}{0,25}$ (le filtre à 0,10 retarde d'environ 10~s, plus que les 6~s du
+    canal d'un UE à 30~km/h) et son propre jeu de validation & 34 & M10c′, M14 \\
+\end{xltabular}
+}
+
+\paragraph{Les apprenants de M14 et M16.} Chaque apprenant hors politique garde les hyperparamètres partagés et
+change seulement ce que sa configuration indique (\tool{rl/algos.py}, Tab.~\ref{tab:apprenants}). Tous
+s'entraînent \constante{rl.algos.OFF_POLICY_TIMESTEPS}{400\,000} pas. PPO, sur politique, jette chaque lot après
+usage et ne peut pas réétiqueter : il reçoit \constante{rl.algos.PPO_TIMESTEPS}{2\,000\,000} pas, cinq fois plus.
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}P{1.9cm}P{1.5cm}LP{1.9cm}@{}}
+  \caption{Les configurations des apprenants (\tool{rl/algos.py}, \tool{CONFIGS}).}\label{tab:apprenants} \\
+  \toprule
+  Config. & Apprenant & Ce qui change & Recette \\
+  \midrule
+  \endfirsthead
+  \toprule
+  Config. & Apprenant & Ce qui change & Recette \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endlastfoot
+  \tool{td3} & TD3 & rien : la référence & \tool{m10c} \\
+  \tool{sac\_a} & SAC & rien & \tool{m10c} \\
+  \tool{sac\_b} & SAC & taux d'apprentissage 0,0003, celui de la bibliothèque & \tool{m10c} \\
+  \tool{sac\_c} & SAC & cible d'entropie $-6$ au lieu de $-3$ & \tool{m10c} \\
+  \tool{tqc\_a} & TQC & rien : 25 quantiles, 2 critiques, les 2 plus hauts écartés par critique & \tool{m10c} \\
+  \tool{tqc\_b} & TQC & taux d'apprentissage 0,0003 & \tool{m10c} \\
+  \tool{crossq\_a} & CrossQ & critique de [512, 512], sans réseau cible & \tool{m10c} \\
+  \tool{crossq\_b} & CrossQ & critique de [256, 256], la taille de TD3 & \tool{m10c} \\
+  \tool{ppo\_a} & PPO & réglages de la bibliothèque, réseaux de [256, 256] & \tool{m10c} \\
+  \tool{ppo\_b} & PPO & déroulés de 4\,096 pas et bonus d'entropie 0,01 & \tool{m10c} \\
+  \tool{sac\_m16} & SAC & le réglage retenu en M14 (\tool{sac\_b}) & \tool{v9\_noswitch} \\
+  \tool{tqc\_m16} & TQC & le réglage retenu en M14 (\tool{tqc\_b}) & \tool{v9\_noswitch} \\
+\end{xltabular}
+}
+
+Le critique de CrossQ est réduit de [1024, 1024], la valeur de la bibliothèque, à [512, 512] : à la taille par
+défaut, un entraînement aurait pris environ 9,5~heures sur la machine du projet.
+
+\paragraph{La validation et le point de contrôle.} Pendant l'entraînement, la politique est évaluée sur un jeu de
+validation tous les \constante{rl.sweep.VAL_EVERY}{25\,000} pas, à partir de
+\constante{rl.train.VALIDATION_START}{50\,000} pas, quand elle a fini de se mettre en route (PPO, dont chaque
+validation coûte plus cher par pas gardé, tous les 100\,000 pas à partir de 200\,000). Elle est notée telle qu'elle
+sera servie, filtre compris, et jamais sur le jeu réservé. La règle, fixée avant les entraînements de M02b, garde
+parmi les points de contrôle dont la récompense de validation bat la répartition égale celui qui a la meilleure T1b,
+puis la meilleure récompense. Depuis M09h, un point de contrôle doit aussi réussir T1a, et l'effondrement de l'acteur
+est signalé (section~\ref{sec:recettes}). Le jeu de test réservé n'est joué qu'à la fin, une fois par
+recette.
+
+\paragraph{L'historique du registre.} Le Tab.~\ref{tab:registre} donne les versions du modèle \tool{slice-policy}
+dont une étude parle. M09h n'a enregistré aucune version, par sa règle, puisque sa recette avait échoué au test
+réservé. Les politiques de M10c′ et M14 n'ont pas été enregistrées : entraînées sur la cellule de M10, elles n'auraient
+pas rempli la condition de profil de la porte.
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Les versions du registre et ce que la porte en a fait.}
+  \label{tab:registre}
+  \begin{tabularx}{\linewidth}{@{}P{1.4cm}P{4.4cm}P{1.2cm}L@{}}
+    \toprule
+    Versions & Politiques & Étude & Décision \\
+    \midrule
+    v1 & \tool{td3\_seed2}, le repli de M02 & M02c & premier champion \\
+    v2 à v6 & les cinq graines de confirmation de M02b & M02b & toutes passent ; v3 devient champion (meilleure T1b
+      de validation, 0,990) \\
+    v7 à v11 & la recette de M02b avec le plancher de 5~\%, graines 20 à 24 & M04a & toutes passent ; v7 devient
+      champion \\
+    v12 à v15 & \tool{v8\_nooverserve}, graines 41 à 44 & M09c & test réservé échoué : refusées \\
+    v17 à v21 & TQC sur \tool{v9\_noswitch}, graines 100 à 104 & M16 & toutes passent ; v18 (graine 101) devient
+      champion \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+À chaque promotion, la porte inscrit l'ancien champion sur le nouveau : v1 sur v3, v3 sur v7, v7 sur v18. Un retour en
+arrière ramène l'alias sur cette version, sans rien réentraîner.

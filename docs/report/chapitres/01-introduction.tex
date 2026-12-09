@@ -1,0 +1,113 @@
+% §1 Introduction (plan : « 1. Introduction »). Nombres : docs/CLAIMS.md ; invariants : docs/THREAT_MODEL.md.
+\section{Introduction}\label{ch:01-introduction}
+
+\subsection{Le problème}
+
+Dans une cellule 5G partagée entre plusieurs tranches (\emph{network slicing}), la part des blocs de ressources
+physiques (PRB) donnée à chaque tranche fixe le débit et la latence que voient ses utilisateurs. L'architecture O-RAN
+place cette décision dans le RIC proche du temps réel (Near-RT RIC) : des applications, les xApps, lisent les mesures
+du gNB et lui renvoient des commandes par l'interface E2, dans des boucles de l'ordre de 10~ms à 1~s
+\cite{etsi_ts_103982_v14}. Une politique d'apprentissage par renforcement (RL) peut apprendre ce partage à partir des
+mesures. Deux choses ne vont pourtant pas de soi.
+
+\begin{itemize}
+  \item Les objectifs d'un opérateur changent plus vite qu'on ne réentraîne une politique : une garantie de débit
+    pour un événement, une borne de latence pour un service critique pendant une heure, une priorité qui change en
+    cours de journée. Une politique entraînée pour un seul objectif devrait être réentraînée à chaque fois.
+  \item L'opérateur exprime ces objectifs en langage naturel, pas en poids de récompense. Il dit qu'une tranche doit
+    garder un débit minimal ou rester sous une latence ; il ne dit pas quel coefficient donner à chaque terme.
+\end{itemize}
+
+Les grands modèles de langage (LLM) savent lire de telles phrases. Mais ils répondent en secondes, se trompent
+parfois, et peuvent être détournés par le texte qu'ils lisent. On ne peut ni les placer dans une boucle d'une seconde,
+ni leur laisser commander la radio.
+
+\subsection{La question}
+
+\emph{Peut-on laisser un LLM traduire l'intention de l'opérateur en objectif, sans le mettre sur le chemin temps
+réel et sans lui donner accès à la radio ?} Si la réponse est oui, chaque étage doit encore être mesuré :
+l'interface comprend-elle les intentions, le vérificateur arrête-t-il ce qui est dangereux, l'exécutant tient-il les
+objectifs, et tout cela tient-il sur une vraie cellule ?
+
+\subsection{L'approche : séparer les rôles}
+
+La réponse étudiée ici sépare les rôles en deux boucles (Fig.~\ref{fig:deux-boucles}). La boucle lente tourne une fois
+par intention. Le LLM y analyse le texte et propose un \emph{objectif} : un poids par tranche, des débits minimaux,
+une borne de latence pour URLLC et une période de validité. Un vérificateur déterministe, du Python sans modèle
+appris ni hasard, l'accepte ou le refuse avec une raison ; en démonstration, l'opérateur confirme ensuite dans une
+console séparée. La boucle rapide tourne chaque seconde. Une politique RL \emph{conditionnée par l'objectif} y lit
+les mesures et l'objectif en vigueur, et décide de la répartition des PRB. Elle n'attend jamais le LLM. La boucle
+lente ne touche la boucle rapide que par une ligne de la table \tool{a1\_policy}, écrite après le vérificateur et la
+confirmation :
+c'est l'émulation, dans ce projet, du canal de politique A1 entre le RIC non temps réel et le Near-RT RIC.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{fig-deux-boucles}
+  \caption{Les deux boucles sur une même ligne de temps. La boucle lente (LLM, vérificateur, confirmation, puis
+    observation et bilan) ne touche la boucle rapide que par l'objectif qu'elle écrit dans \tool{a1\_policy}.}
+  \label{fig:deux-boucles}
+\end{figure}
+
+Six invariants fixent cette séparation dans le code, et chacun a ses tests :
+\begin{enumerate}
+  \item le client de conversation et la passerelle MCP n'exposent que trois outils, \tool{submit\_intent},
+    \tool{get\_kpis} et \tool{get\_status}, et \tool{submit\_intent} ne fait que déposer une demande ;
+  \item ni le client, ni la passerelle, ni aucun LLM ne peut envoyer de commande E2 ou fixer directement la
+    répartition des PRB ;
+  \item tout changement d'objectif passe par le vérificateur ;
+  \item seule la xApp RL fixe la répartition dans le contrôleur proposé ; l'outil interne \tool{set\_slice\_share},
+    qui laisse un LLM fixer la répartition, n'existe que pour le contrôleur de référence « LLM seul », passe lui aussi
+    par une vérification et n'est jamais exposé au client de conversation ;
+  \item aucun appel à un LLM n'est sur le chemin temps réel ;
+  \item en démonstration, un objectif accepté attend la confirmation de l'opérateur dans une console séparée, et
+    expire passé un délai.
+\end{enumerate}
+
+\subsection{Les contributions}
+
+\begin{enumerate}
+  \item Une architecture à deux boucles, lente avec le LLM et rapide avec le RL, séparées par un vérificateur
+    déterministe (chapitres~\ref{ch:04-architecture} et~\ref{ch:07-agent}).
+  \item Une politique RL conditionnée par l'objectif, qui suit un objectif nouveau sans réentraînement
+    (chapitres~\ref{ch:03-formulation} et~\ref{ch:06-rl}).
+  \item La même pile sur deux backends, un simulateur de cellule et une cellule OAI pilotée par FlexRIC, sans
+    changement au-dessus de l'interface de backend (chapitres~\ref{ch:04-architecture}, \ref{ch:05-simulateur}
+    et~\ref{ch:08-plateforme}).
+  \item Une évaluation pré-enregistrée, qui conclut aussi quand le résultat est négatif : une formule écrite à la
+    main fait au moins aussi bien que le RL comme exécutant (chapitres~\ref{ch:09-methode} et~\ref{ch:11-simulation}).
+  \item Des mécanismes de sûreté mesurés : un état sûr quand les mesures manquent, que l'actionneur tombe ou que la
+    politique échoue, un moniteur qui passe la main à la formule quand le RL manque une cible, un bouclier (chapitres~\ref{ch:07-agent} et~\ref{ch:13-surete}).
+  \item Un test de l'interface sur des formulations jamais vues, qui a trouvé des erreurs que le vérificateur ne peut
+    pas voir, et leur correction par des garde-fous déterministes, mesurée sur un jeu neuf
+    (chapitres~\ref{ch:07-agent} et~\ref{ch:10-interface}).
+  \item Un correctif des mesures KPM par tranche du gNB OAI, proposé en amont et toujours en attente de revue
+    (chapitre~\ref{ch:08-plateforme}).
+\end{enumerate}
+
+\subsection{Le fil de l'étude et le plan du rapport}
+
+Les études se sont enchaînées : chaque question est venue du résultat précédent (Fig.~\ref{fig:fil-etude}). Un
+résultat négatif a souvent décidé de la suite. Quand la formule a battu le RL, nous avons cherché une cellule plus
+difficile, puis d'autres algorithmes. Quand le RL a manqué des cibles acceptées, nous avons ajouté un moniteur. Quand
+des phrases d'origine externe ont produit des objectifs faux mais légaux, nous avons ajouté des garde-fous.
+
+\begin{figure}[p]
+  \centering
+  \includegraphics{fig-fil-etude}
+  \caption{Le fil de l'étude, en trois colonnes : la politique RL, la sûreté, l'interface en langage. Chaque case
+    donne l'étude, sa question, les affirmations qu'elle mesure (C1 à C37) et leur verdict.}
+  \label{fig:fil-etude}
+\end{figure}
+
+Le rapport suit quatre parties. La partie~I pose le problème : le contexte (chapitre~\ref{ch:02-contexte}) et sa
+formulation (chapitre~\ref{ch:03-formulation}). La partie~II décrit ce qui a été construit : l'architecture, le
+simulateur, l'exécutant RL, l'agent avec ses garde-fous et le vérificateur, et la plateforme réelle (chapitres~\ref{ch:04-architecture} à~\ref{ch:08-plateforme}).
+La partie~III présente la méthode d'évaluation puis les résultats, pour l'interface, le contrôle en simulation, la
+vraie cellule et la sûreté (chapitres~\ref{ch:09-methode} à~\ref{ch:13-surete}). La partie~IV discute ces résultats, leurs limites et la suite
+(chapitres~\ref{ch:14-discussion} à~\ref{ch:17-conclusion}).
+
+Chaque résultat porte en exposant le numéro de son affirmation (C1 à C37), qui renvoie à la table \tool{docs/CLAIMS.md} du dépôt.
+Chaque étude a sa note détaillée dans \tool{docs/learn/}, nommée d'après son étape (M02, M09d, M18\ldots) ; le texte
+cite ces noms. Le code, les notes, les données des figures et les règles écrites avant les mesures sont dans le dépôt
+public du projet, à la version v1.1.0 (annexe~\ref{ann:reproduire}).

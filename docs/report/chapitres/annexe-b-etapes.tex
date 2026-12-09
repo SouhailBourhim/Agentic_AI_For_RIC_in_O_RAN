@@ -1,0 +1,108 @@
+% Annexe B : les étapes M00 à M18, une ligne chacune, dans l'ordre où elles ont été faites (docs/learn/README.md).
+% Pas de nombre de résultat ici : ils sont dans les chapitres, avec leur affirmation. La colonne « Chap. » renvoie au
+% chapitre (ou à l'annexe) où l'étape est exposée.
+\section{Les étapes du projet}\label{ann:etapes}
+
+Le projet a avancé par étapes, de M00 à M18, chacune fermée par une note d'apprentissage au même format : ce qui a été
+construit, sa place dans l'architecture, le chemin du code avec les numéros de ligne, comment l'exécuter et le
+vérifier (avec une figure), les choix faits, et cinq questions avec leurs réponses. La note d'une étape est le fichier
+\tool{docs/learn/M}\emph{xx}\tool{-}\emph{nom}\tool{.md}, dont la colonne « Note » donne le \emph{nom} ; le prime de
+M10c′ n'apparaît pas dans le nom du fichier. L'index \tool{docs/learn/README.md} les reprend dans le même ordre, qui
+est l'ordre de réalisation et non l'ordre des numéros.
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}P{1.5cm}LP{3.0cm}P{0.85cm}@{}}
+  \caption{Les étapes, dans l'ordre de réalisation.}\label{tab:etapes} \\
+  \toprule
+  Étape & Ce qui a été fait & Note & Chap. \\
+  \midrule
+  \endfirsthead
+  \toprule
+  Étape & Ce qui a été fait & Note & Chap. \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endlastfoot
+  \multicolumn{4}{@{}l}{\textit{Mise en place, simulateur et RL}} \\
+  M00 & Le dépôt, \tool{uv}, l'outillage et le premier test. & \tool{setup} & \ref{ann:reproduire} \\
+  M01 & Un environnement gymnasium d'une cellule à trois tranches, et le lien entre charge, PRB, débit et délai. &
+    \tool{simulator} & \ref{ch:05-simulateur} \\
+  M02, M02b & La politique TD3 conditionnée par l'objectif, l'oracle et le test d'objectif qu'elle doit passer ;
+    M02b trouve ce critère défectueux et le corrige. & \tool{ddpg} & \ref{ch:06-rl} \\
+  M02c & Le suivi MLflow, le registre de modèles et la porte de promotion. & \tool{mlops} & \ref{ch:06-rl} \\
+  \multicolumn{4}{@{}l}{\textit{Vérificateur, agent, passerelle et client de conversation}} \\
+  M03 & Les contrôles ordonnés du vérificateur, et pourquoi il est écrit en Python déterministe. & \tool{verifier} &
+    \ref{ch:07-agent} \\
+  M04a & La base partagée, \tool{a1\_policy}, le runner RL, le service de l'agent, la console de confirmation et la
+    supervision. & \tool{plumbing} & \ref{ch:04-architecture} \\
+  M04b & L'agent LangGraph (analyser, planifier, agir, confirmer, observer, conclure) et le choix de son LLM par la
+    mesure. & \tool{langgraph} & \ref{ch:07-agent} \\
+  M05a & La passerelle MCP et ses trois outils. & \tool{gateway} & \ref{ch:04-architecture} \\
+  M05b & Hermes Agent comme client de conversation, isolé sur son propre réseau. & \tool{hermes} &
+    \ref{ch:08-plateforme} \\
+  \multicolumn{4}{@{}l}{\textit{La cellule 5G réelle}} \\
+  M06 (reco.) & Une première reconnaissance d'OAI et de FlexRIC : ce qui marche, ce qui ne marche pas. &
+    \tool{spike} & \ref{ch:08-plateforme} \\
+  M06 & Trois tranches de bout en bout sur OAI en rfsim. & \tool{testbed} & \ref{ch:08-plateforme} \\
+  M07a & Les KPI par tranche sur E2, et le défaut du gNB corrigé en chemin. & \tool{kpm} & \ref{ch:08-plateforme} \\
+  M07b & La répartition des PRB réglée par E2 : correctif du gNB et xApp de contrôle des tranches. &
+    \tool{slice-control} & \ref{ch:08-plateforme} \\
+  \multicolumn{4}{@{}l}{\textit{Première évaluation : quatre contrôleurs, trois scénarios}} \\
+  M08a & Sur le simulateur. & \tool{eval-sim} & \ref{ch:09-methode} \\
+  M08b & L'interface : extraction des intentions sur des textes réservés, latence, appels d'outils. &
+    \tool{eval-interface} & \ref{ch:10-interface} \\
+  M08c & Sur la plateforme. & \tool{eval-testbed} & \ref{ch:12-cellule} \\
+  M08d & De nouveau sur la plateforme, à sa capacité mesurée. & \tool{eval-testbed-rerun} & \ref{ch:12-cellule} \\
+  \multicolumn{4}{@{}l}{\textit{Au-delà de trois scénarios}} \\
+  M09a & Un simulateur calibré sur la plateforme et validé contre elle. & \tool{sim-calibration} &
+    \ref{ch:05-simulateur} \\
+  M09b & Des scénarios générés et un banc de développement à sept contrôleurs, avec un oracle et LLM + formule. &
+    \tool{benchmark} & \ref{ch:09-methode} \\
+  M09c & La politique v8, réentraînée dans la cellule calibrée ; non confirmée. & \tool{policy-v8} & \ref{ch:06-rl} \\
+  M09d & Le résultat pré-enregistré sur les graines de test, noté une fois. & \tool{test-result} &
+    \ref{ch:11-simulation} \\
+  M09e & La plateforme vérifie les prédictions écrites de M09d. & \tool{testbed-check} & \ref{ch:12-cellule} \\
+  M09f & Des demandes écrites pour franchir une limite ; aucune modification dangereuse n'est appliquée. &
+    \tool{dangerous-intents} & \ref{ch:13-surete} \\
+  M09g & Trois diagnostics : pourquoi la formule bat le RL sur le développement. & \tool{diagnostics} &
+    \ref{ch:11-simulation} \\
+  M09h & La politique v9, cinq changements testés un à un ; non confirmée. & \tool{policy-v9} & \ref{ch:06-rl} \\
+  M09i & Un modèle local de 8~milliards de paramètres face à un grand modèle distant. & \tool{local-vs-remote} &
+    \ref{ch:10-interface} \\
+  \multicolumn{4}{@{}l}{\textit{Une cellule plus difficile}} \\
+  M10a & Un canal radio par tranche : le débit par PRB devient inconnu et variable. & \tool{varying-channel} &
+    \ref{ch:05-simulateur} \\
+  M10b & Des exécutants non appris équitables, et une porte de difficulté qui échoue deux fois. &
+    \tool{fair-executors} & \ref{ch:11-simulation} \\
+  M10c′ & Le RL entraîné sur cette cellule contre la formule qui estime le débit de chaque tranche,
+    pré-enregistré. & \tool{rl-vs-formula} & \ref{ch:11-simulation} \\
+  M10d & Sur la plateforme, la demande que mesure le gNB (volume PDCP) au lieu du débit du script de trafic. &
+    \tool{pdcp-demand} & \ref{ch:12-cellule} \\
+  \multicolumn{4}{@{}l}{\textit{La sûreté de la boucle rapide}} \\
+  M11a & L'état sûr du runner : KPI périmés, actionneur muet ou erreur. & \tool{safe-state} & \ref{ch:13-surete} \\
+  M11b & Le moniteur d'exécution : la formule reprend une intention que le RL manque de façon répétée. &
+    \tool{runtime-monitor} & \ref{ch:13-surete} \\
+  M11d & L'exécutant RL avec bouclier : URLLC au moins à la part de la formule ; rapporté, non servi. &
+    \tool{shielded-rl} & \ref{ch:13-surete} \\
+  M11c & Le modèle de menaces, chaque menace avec le test qui la couvre. & \tool{threat-model} &
+    \ref{ch:13-surete} \\
+  \multicolumn{4}{@{}l}{\textit{Clôtures, refus, apprenants et textes extérieurs}} \\
+  M12 & La démonstration en une commande, la table des affirmations, l'index des notes et la licence. &
+    \tool{presentable} & \ref{ann:affirmations} \\
+  M13 & Le vérificateur répond à un refus par la plus grande version qui tient ; désactivé. &
+    \tool{rejection-offer} & \ref{ch:13-surete} \\
+  M13b & Le vérificateur dimensionne une borne de latence à partir du trafic ; résultat négatif, désactivé. &
+    \tool{load-aware-bound} & \ref{ch:13-surete} \\
+  M14 & SAC, TQC, CrossQ et PPO face à TD3 ; aucun n'atteint la formule (développement seulement). &
+    \tool{algorithms} & \ref{ch:11-simulation} \\
+  M15 & Les poids du champion tirés de la publication, empreinte vérifiée ; toutes les comparaisons enregistrées sur
+    une figure ; la version 1.0.0. & \tool{close-out} & \ref{ch:14-discussion} \\
+  M16 & TQC passe la porte là où SAC échoue, devient le champion v18 et égale v7 sur la cellule réelle. &
+    \tool{champion-learners} & \ref{ch:11-simulation} \\
+  M17 & Des demandes d'origine externe et des reformulations jamais vues pendant la mise au point : des erreurs
+    silencieuses trouvées, la boucle non séparable. & \tool{generalisation} & \ref{ch:10-interface} \\
+  M18 & Des garde-fous déterministes après l'analyse et un bilan par règle : des erreurs silencieuses plus rares, sans
+    bonne réponse perdue ; un modèle affiné pour les télécoms ne fait pas mieux. & \tool{guards} &
+    \ref{ch:10-interface} \\
+\end{xltabular}
+}

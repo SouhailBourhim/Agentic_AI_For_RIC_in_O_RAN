@@ -1,0 +1,93 @@
+% Annexe K : glossaire. Les définitions reprennent les termes tels que les chapitres les emploient (ch. 2 pour O-RAN
+% et E2, ch. 6 pour les apprenants et la porte, ch. 7 pour l'agent, ch. 9 pour les mesures). Ordre alphabétique.
+\section{Glossaire}\label{ann:glossaire}
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}P{3.3cm}L@{}}
+  \caption{Les termes et sigles du rapport.}\label{tab:glossaire} \\
+  \toprule
+  Terme & Sens dans ce rapport \\
+  \midrule
+  \endfirsthead
+  \toprule
+  Terme & Sens dans ce rapport \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endlastfoot
+  A1 & Interface O-RAN par laquelle le Non-RT RIC envoie des politiques au Near-RT RIC. Absente de la pile utilisée ;
+    émulée ici par \tool{a1\_policy}. \\
+  \tool{a1\_policy} & L'émulation du canal A1 dans ce projet : une table de la base partagée où l'objectif vérifié et
+    confirmé est publié, et que le runner RL lit. \\
+  Bilan & L'étape de l'agent qui, après une période d'observation, compare la tenue de chaque cible à un seuil, puis
+    révise l'objectif ou conclut ; par une règle, et non plus par le LLM, depuis M18 (section~\ref{sec:bilan}). \\
+  Bootstrap par grappes & Intervalle obtenu en rééchantillonnant les instances entières, pas les intentions, pour ne
+    pas traiter comme indépendantes des intentions qui partagent un trafic (section~\ref{sec:statistique}). \\
+  Bouclier & L'exécutant de M11d : la politique RL, mais avec la part d'URLLC au moins égale à celle que donnerait la
+    formule. Rapporté, non servi. \\
+  Champion & La politique servie, désignée par l'alias \tool{champion} du registre MLflow : v7 (TD3) jusqu'à M16,
+    v18 (TQC) depuis. \\
+  Conditionnée par l'objectif & Se dit d'une politique qui reçoit l'objectif (poids, cibles, borne) dans son entrée,
+    et peut donc suivre un objectif nouveau sans réentraînement. \\
+  Contrôleur & La combinaison de ce qui fixe l'objectif et de ce qui fixe la répartition ; LLM + RL est le contrôleur
+    proposé (Tab.~\ref{tab:controleurs}). \\
+  E2, E2AP, E2SM & L'interface entre le Near-RT RIC et les nœuds de la RAN ; E2AP en est le protocole, et un modèle de
+    service (E2SM) fixe le contenu des échanges. \\
+  E2SM-KPM & Le modèle de service E2 de mesure des performances ; ici, la version 3.00, avec des rapports par UE. \\
+  eMBB, URLLC, BE & Les trois tranches : haut débit mobile, communications ultra-fiables à faible latence, et best
+    effort, sans garantie. \\
+  Erreur silencieuse & Une réponse d'analyse « comprise » qui diffère de son étiquette : elle atteindrait le
+    vérificateur avec un objectif que le texte ne demande pas (section~\ref{sec:mesures}). \\
+  Exécutant & Ce qui transforme l'objectif vérifié en répartition des PRB : la politique RL, ou en repli la
+    formule. \\
+  Famille & Un ensemble d'instances générées qui vise une question (F1 à F7, Tab.~\ref{tab:familles}). \\
+  FlexRIC & Un Near-RT RIC conçu comme kit de développement, avec ses xApps et son modèle de service SLICE. \\
+  Formule & L'exécutant non appris qui calcule la répartition par arithmétique à partir de l'objectif
+    (section~\ref{sec:formule}) ; \tool{formula\_est} en est la version qui estime le débit par PRB de chaque
+    tranche. \\
+  Garde-fou & Un contrôle déterministe placé entre la réponse du LLM et le plan, qui applique une règle d'étiquetage
+    au texte (section~\ref{sec:garde-fous}). \\
+  gNB & La station de base 5G ; ici celle d'OpenAirInterface, monolithique. \\
+  Graine & Le nombre qui fixe le tirage aléatoire d'un entraînement ou d'une instance ; une même graine redonne le
+    même résultat. \\
+  Hermes & Le client de conversation de l'opérateur, hôte MCP, qui n'a accès qu'aux trois outils de la passerelle. \\
+  Instance & Un scénario généré de 360~s, avec son trafic et ses intentions. \\
+  Intention & La demande de l'opérateur, en langue naturelle. Son \emph{objectif} est sa traduction vérifiée : poids
+    par tranche, cibles de débit, borne de latence, durée. \\
+  KPI & Indicateur de performance : débit, demande non servie, latence, part de PRB, par tranche. \\
+  LangGraph & La bibliothèque qui décrit l'agent comme un graphe d'étapes partageant un état. \\
+  LLM & Grand modèle de langage ; ici \tool{qwen3:8b}, servi localement par Ollama. \\
+  MCP & Model Context Protocol : le protocole par lequel un client appelle les outils qu'un serveur annonce ; ici,
+    Hermes et la passerelle. \\
+  Moniteur & Le mécanisme de M11b qui donne une intention à la formule quand le RL la manque de façon répétée
+    (section~\ref{sec:moniteur}). \\
+  Near-RT RIC, Non-RT RIC & Les deux contrôleurs intelligents de la RAN d'O-RAN, aux boucles de 10~ms à 1~s et
+    au-delà d'une seconde. \\
+  O-RAN & L'architecture de RAN ouverte, avec ses interfaces normalisées (A1, E2, O1) et ses contrôleurs. \\
+  OAI & OpenAirInterface : la pile 5G open source (gNB, UE, cœur CN5G) utilisée par la plateforme. \\
+  Oracle & Un contrôleur irréalisable, qui connaît les 60~s à venir ; un plafond pour les autres (sauf sur F4, où il n'est qu'une référence). \\
+  PDCP & La couche du gNB qui reçoit du cœur les paquets destinés à chaque UE ; le volume qu'elle voit passer mesure
+    la demande (M10d). \\
+  Porte de promotion & La règle déterministe qu'une politique doit passer pour devenir champion
+    (section~\ref{sec:porte}). \\
+  PRB & Bloc de ressources physiques : douze sous-porteuses sur un créneau, l'unité que l'ordonnanceur alloue. La
+    répartition des PRB entre tranches est ce que le système règle. \\
+  Pré-enregistrement & La règle de lecture écrite et commitée avant toute exécution du test, qui fait le verdict
+    (section~\ref{sec:preenregistrement}). \\
+  rfsim & Le simulateur de radio d'OAI, qui remplace l'antenne par des échanges d'échantillons entre processus. \\
+  RL & Apprentissage par renforcement. \\
+  Runner & La boucle rapide : à chaque pas d'une seconde, il lit les KPI et l'objectif en vigueur, demande la répartition à
+    l'exécutant et l'applique. \\
+  SAC, TD3, TQC & Trois apprenants acteur-critique hors politique pour actions continues : TD3 prend le minimum de deux
+    critiques ; SAC ajoute l'entropie de la politique à la récompense ; TQC écarte les quantiles les plus hauts de ses
+    critiques. CrossQ et PPO sont comparés en M14. \\
+  SINR & Rapport signal sur interférence plus bruit, qui fixe le débit qu'un PRB porte (section~\ref{sec:canal}). \\
+  Tenue & La part de la fenêtre d'une intention pendant laquelle chaque tranche visée reçoit sa cible, ou toute sa
+    demande si elle est plus petite, et la latence d'URLLC reste sous la borne. \\
+  Tranche & Une part logique du réseau avec ses propres objectifs (en anglais \emph{slice}). \\
+  Vérificateur & Le code déterministe qui accepte ou refuse chaque objectif, avec une raison ; ni LLM, ni hasard, ni
+    réseau (section~\ref{sec:verificateur}). \\
+  Wilson (intervalle de) & L'intervalle de confiance d'une proportion qui reste juste près de 0 et de 1. \\
+  xApp & Une application du Near-RT RIC ; ici, la xApp KPM qui mesure, la xApp RL qui décide la répartition, et la xApp de contrôle qui l'envoie au gNB. \\
+\end{xltabular}
+}

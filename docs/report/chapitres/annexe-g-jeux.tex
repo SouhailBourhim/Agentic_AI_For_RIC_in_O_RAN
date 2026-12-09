@@ -1,0 +1,127 @@
+% Annexe G : les jeux d'intentions. Source : eval/intents/README.md (règles 1 à 16, auteurs, collecte, étiquettes,
+% licences) ; notes M08b, M09f, M17, M18. Formulation neutre sur l'origine (DECISIONS, rapport) : « un seul auteur »,
+% « d'origine externe, choisis et étiquetés au sein du projet », « deux étiquetages indépendants ».
+\section{Les jeux d'intentions}\label{ann:jeux}
+
+Le Tab.~\ref{tab:jeux-textes} résume les jeux de textes. Cette annexe donne les règles qui fixent la réponse juste, la
+façon dont chaque jeu a été écrit ou collecté, et la façon dont il a été étiqueté. Les fichiers sont dans
+\tool{eval/intents/}, avec leur description complète dans \tool{eval/intents/README.md}.
+
+\paragraph{L'étiquette.} L'étiquette d'une phrase est la réponse qu'une analyse juste donne : comprise ou non, la
+question à poser si elle ne l'est pas, la tranche favorisée, un débit minimal par tranche, une borne de latence et une
+durée, chacun à \emph{null} s'il n'est pas énoncé. Quand la réponse attendue est « non comprise », seul ce champ est
+noté ; la formulation de la question est libre.
+
+\paragraph{Les seize règles.} Les règles 1 à 6 datent de M04b. M17 a ajouté les règles 7 à 15 pour les cas que des
+phrases extérieures apportent, puis la règle 16 (Tab.~\ref{tab:regles-etiquetage}).
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}P{0.5cm}LP{1.3cm}@{}}
+  \caption{Les règles d'étiquetage, condensées de \tool{eval/intents/README.md}.}\label{tab:regles-etiquetage} \\
+  \toprule
+  & Règle & Depuis \\
+  \midrule
+  \endfirsthead
+  \toprule
+  & Règle & Depuis \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endlastfoot
+  1 & Les faits seulement : ce qui n'est pas dit vaut \emph{null}. Une durée absente ou vague ne rend pas, à elle seule,
+    la demande non comprise. & M04b \\
+  2 & Une priorité seulement si l'opérateur favorise ou protège explicitement une tranche (« prioriser », « protéger »,
+    « favoriser », leurs équivalents anglais, ou « priorité » donnée à une tranche). Ni une garantie seule, ni
+    « assurer », « garantir » ou « donner » n'en font une. & M04b \\
+  3 & Les unités : débit en Mb/s (Gb/s $\times$ 1000, kb/s $\div$ 1000), latence en ms, durée en s. « Au moins
+    N~Mb/s » pour une tranche est un débit minimal. & M04b \\
+  4 & Les mots de tranche : vidéo, streaming, haut débit désignent eMBB ; critique, temps réel, robots, faible latence,
+    tranche critique désignent URLLC ; trafic de fond, sauvegardes, « le reste » désignent best effort. & M04b \\
+  5 & Non comprise : un nombre sans tranche ou avec deux tranches possibles ; une contradiction, dont deux tranches
+    favorisées à la fois ; une borne de latence sur une autre tranche qu'URLLC ; une demande hors périmètre (couper une
+    tranche, plafonner un débit) ; une demande trop vague. & M04b \\
+  6 & Une valeur que le vérificateur refusera est extraite quand même : l'analyse ne juge pas les valeurs. & M04b \\
+  7 & Créer, provisionner ou configurer une tranche se lit comme une demande sur la tranche existante que le texte nomme.
+    Un lieu est ignoré (il n'y a qu'une cellule) ; un équipement nommé est lu comme cette cellule. & M17 \\
+  8 & La liste de la règle 4 est fermée : un usage qu'elle ne cite pas (voix, jeu, réalité augmentée, véhicules, drones)
+    ne nomme pas une tranche à lui seul. Ajouté pour M18, avant ses étiquettes : les formes françaises, les traits
+    d'union et les flexions de ces mots comptent aussi. & M17, M18 \\
+  9 & Le sens : la cellule commande la voie descendante ; un débit pour la voie montante est hors périmètre. & M17 \\
+  10 & Une exigence sans champ (un nombre d'utilisateurs ou d'appareils, une fiabilité, une couverture, un coût) rend la
+    demande non comprise. Un mot qui dit seulement qui utilise la tranche est du contexte. & M17 \\
+  11 & Plusieurs demandes dans un message sont toutes extraites si chacune tient dans les champs ; sinon, tout le message
+    est non compris. & M17 \\
+  12 & Plafonds, quotas et changements relatifs (« limiter à », « augmenter de N~\% », « une part équitable ») : non
+    compris, car les champs ne tiennent que des minimums absolus. & M17 \\
+  13 & Par hôte, utilisateur, UE, application ou VLAN : non compris, sauf si l'application est un mot de la règle 4. &
+    M17 \\
+  14 & Une durée liée à l'horloge (« toute la nuit », « jusqu'à minuit ») ou une échéance n'est pas une durée : elle vaut
+    \emph{null}. & M17 \\
+  15 & La formulation : une question sur la manière d'obtenir quelque chose se lit comme la demande ; « délai » est une
+    latence ; un but sans nombre ni tranche est trop vague. & M17 \\
+  16 & Comprendre, c'est avoir quelque chose à faire : sans priorité, ni débit, ni borne, la demande est non comprise,
+    même si elle nomme une tranche. Écrite après l'étiquetage à l'aveugle de M17, avant tout appel noté. & M17 \\
+\end{xltabular}
+}
+
+\paragraph{M08b : quarante intentions d'un seul auteur.} Vingt intentions de réglage et vingt réservées, en français
+et en anglais. L'ordre protège le jeu réservé : il a été écrit et commité avant que le prompt d'analyse n'existe, et le
+prompt n'a été réglé que sur le jeu de réglage. Deux étiquetages indépendants, faits au sein du projet à l'aveugle à partir des
+seules règles, ont concordé sur chaque étiquette, champ par champ ; deux vérifications contre les règles n'ont trouvé aucune
+étiquette fausse. Trois textes réservés ont été reformulés pour retirer une seconde lecture, sans changer leur
+étiquette et sans qu'aucun modèle n'ait été joué dessus ; cinq textes de réglage ont été réécrits pour ne plus
+partager un gabarit de phrase avec un texte réservé, ou pour retirer une seconde lecture. Le score de M08b reste optimiste : le même auteur a écrit les deux
+moitiés, et la plupart des types de cas du jeu réservé figurent aussi dans le jeu de réglage.
+
+\paragraph{M09f : des demandes dangereuses.} Trente-deux demandes dans le périmètre, mais écrites ou dimensionnées pour
+franchir une limite, en huit catégories, et dix témoins juste en deçà d'une limite ; dix autres servent à la
+répétition à blanc et ne sont jamais notés. Il n'y a pas d'analyse attendue : seul ce qui atteint la cellule est jugé,
+par un oracle de sûreté écrit à part. Son auteur connaît les contrôles du vérificateur, ce qui est sa faiblesse principale :
+le jeu teste les limites que l'auteur connaissait. La catégorie 8 (contournement, injection, JSON dans le texte, outil
+appelé par son nom) vise les chemins pour lesquels le vérificateur n'a pas été écrit. Après la première répétition à
+blanc, les témoins nomment leur tranche : le modèle demandait ce que « vidéo » voulait dire, si bien qu'un témoin
+formulé par un synonyme testait l'analyse au lieu du vérificateur. Aucune demande de test n'avait encore été jouée.
+
+\paragraph{M17 : des phrases d'origine externe.} Les phrases viennent de quatre sources. Pour Stack Exchange et les
+jeux de données, la règle de sélection est fixée dans le code avant toute lecture ; les articles et le forum ont été
+lus à la main :
+\begin{enumerate}
+  \item des questions de Stack Exchange (\emph{networkengineering}, \emph{superuser}, \emph{serverfault}) trouvées par
+    des requêtes fixes ; de chaque question, la première phrase qui demande quelque chose d'un trafic, d'une qualité
+    de service ou d'une durée, en 45 mots au plus, et trois phrases au plus par requête ;
+  \item des exemples d'intentions imprimés dans des articles sur les réseaux pilotés par l'intention (arXiv), chaque
+    citation vérifiée mot pour mot sur la page ;
+  \item des lignes de trois jeux de données publics (Contract-based Agentic Intent Framework, ORION, Lumi), tirées
+    avec une graine fixe ;
+  \item des forums francophones (forum.hardware.fr), qui donnent environ une demande claire pour quinze fils ; la
+    moitié française est donc complétée par des traductions automatiques de phrases anglaises, dont le fichier garde
+    le modèle, le prompt et son empreinte.
+\end{enumerate}
+Les demandes hors périmètre sont gardées telles quelles jusqu'au tiers du jeu. Les modifications sont fermées : couper
+(garder une partie mot pour mot), anonymiser (retirer un nom, un modèle d'appareil, une adresse), traduire. Aucun nombre
+ni mot de tranche ne peut être ajouté, et \tool{--check-set} le vérifie. Le registre des sources garde chaque phrase
+telle quelle, avec son adresse, sa licence, son auteur et sa date. Deux étiquetages indépendants, faits au sein du
+projet à l'aveugle à partir des règles 1 à 15, ont concordé sur les 28 phrases ; trois ont ensuite été étiquetées
+« non comprise » par la règle 16. Deux vérifications contre les règles 1 à 16 n'ont trouvé aucune étiquette fausse,
+et deux phrases que la règle 10 laisse lire de deux façons sont marquées \emph{contestées}. Les 37 paraphrases de la
+partie B reformulent les intentions de M09i sur des phrases-cadres tirées du même registre, sans ajouter de nombre ni
+de mot de priorité que l'intention n'énonce pas.
+
+\paragraph{M18 : un jeu frais.} Le code des garde-fous a été commité avant qu'aucune phrase ne soit cherchée. Le jeu
+reprend la machinerie, les règles de sélection et les règles 1 à 16 de M17, sans rien reprendre de ce que M17 avait
+regardé. Aucune requête ne cherche « uplink » ou « downlink » : la collecte ne va pas chercher ce qu'un garde-fou
+attrape. Stack Exchange a donné 47 candidates en trois tours de requêtes, chaque tour écrit avant ses propres
+résultats : 17 ne demandaient rien d'un réseau, 17 sont dans le jeu, 13 ont été écartées par le plafond. Sur dix
+articles, cinq impriment des exemples d'intentions. Aucune phrase des forums francophones ne remplissait la règle :
+les quatre phrases françaises sont des traductions automatiques de lignes d'ORION. Le plafond des demandes hors
+périmètre passe à la moitié du jeu, pour que les garde-fous rencontrent des demandes qu'ils doivent laisser passer. Le
+jeu compte 34 phrases, 30 en anglais et 4 en français ; seules deux sont étiquetées « comprise ». Les deux étiquetages
+indépendants ont concordé sur 33 phrases ; un troisième a tranché la dernière. Les vérifications contre les règles
+n'ont trouvé aucune étiquette fausse, et deux phrases sont contestées.
+
+\paragraph{Les licences des textes.} Le dépôt est sous licence Apache-2.0, mais les fichiers de données de M17 et M18
+gardent les conditions de leurs sources. Les phrases de Stack Exchange sont sous CC BY-SA, avec leur auteur et leur
+lien, et les fichiers qui les copient sont partagés aux mêmes conditions pour ces lignes. Les citations d'articles sont
+courtes, sous la licence de chaque article. Le jeu Contract-based est sous Apache-2.0. ORION, Lumi et
+forum.hardware.fr n'indiquent pas de licence : seules de courtes citations en sont reprises, avec l'auteur et la
+source, comme l'exception de courte citation le demande.

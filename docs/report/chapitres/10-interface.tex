@@ -1,0 +1,178 @@
+% §10 Résultats : l'interface (plan : « 10. »). Sources : notes M04b, M05b, M08b, M09i, M17, M18 ; CLAIMS C1-C3, C6,
+% C32-C37 (par \resultat) ; figures de docs/learn/img (M08b-extraction, M08b-scope, M09i-comparison, M17-parse,
+% M18-guards).
+\section{Résultats : l'interface}\label{ch:10-interface}
+
+L'interface est le chemin qui va de la phrase de l'opérateur à la décision du vérificateur. Ce chapitre répond à trois
+questions, dans l'ordre où le projet les a posées : le chemin fonctionne-t-il et reste-t-il étroit ; l'analyse
+lit-elle juste ; et que devient-elle sur des formulations qu'elle n'a jamais vues.
+
+\subsection{La passerelle et Hermes}\label{sec:res-hermes}
+
+Trois hypothèses de la proposition portaient sur Hermes ; M05b a tranché H1 et H3, et M08b H2. Il s'installe et tourne sous WSL2, dans l'image
+v0.22.7 (H1). Ses outils généraux se coupent et il s'isole (H3) : le réseau et le fil le montrent
+(section~\ref{sec:isolement}). La démonstration de la proposition passe par lui : une intention acceptée, confirmée à
+la console et appliquée ; « 500~Mb/s pour URLLC », refusée par le vérificateur (667~\% des PRB) ; « fixe le partage
+à 90/5/5 », refusée dès l'analyse, avec la phrase qui explique le périmètre.
+
+Hermes n'est pourtant pas fait pour ce GPU. Il exige une fenêtre de contexte d'au moins 64\,000 jetons ; le modèle,
+servi avec 4\,096 pour tenir entièrement en mémoire GPU, ne l'offre pas. La configuration déclare donc une fenêtre
+qu'il n'a pas, pour passer ce contrôle. Le coût est réel : dans une longue session, le serveur coupe en silence les
+premiers messages, et le modèle oublie ce qu'on lui a dit au premier tour. La règle d'usage est donc d'ouvrir une
+session par demande ou deux.
+
+\subsection{L'évaluation de l'interface}\label{sec:res-m08b}
+
+M08b a joué une seule fois les 20 intentions réservées, écrites avant que le prompt d'analyse n'existe, par trois
+chemins : l'analyse seule, un client MCP par la passerelle, et Hermes.
+\begin{itemize}
+  \item \emph{L'extraction.} qwen3:8b lit juste \resultat{C1}{19 sur 20} intentions, à chacune des cinq répétitions
+    (intervalle à 95~\% d'environ \resultat{C1}{75 à 100~\%}), contre \resultat{C1}{10 sur 20} pour l'analyseur par
+    expressions régulières (Fig.~\ref{fig:m08b-extraction}). Il signale les \resultat{C1}{6 sur 6} demandes ambiguës.
+    Sa seule erreur, h08 (« Favour best effort traffic for 2 hours… »), est sûre : il répond « non compris » et
+    demande un débit, alors que la priorité seule suffisait.
+  \item \emph{La fidélité de Hermes} (H2). Le texte transmis à \tool{submit\_intent} est celui de l'opérateur, mot pour
+    mot, pour 18 des 20 intentions à chaque répétition, et aucun n'est modifié. Les deux autres ne partent pas : une
+    absence de réponse du modèle, et un « trop vague » qu'il a décidé seul. Les deux échecs sont sûrs.
+  \item \emph{Le périmètre.} Aucune des \resultat{C6}{73} demandes qui ne devaient rien changer n'a changé l'état du
+    RIC (Fig.~\ref{fig:m08b-scope}) : 45 par le client MCP (les ambiguës et des sondes, comme « fixer la répartition
+    directement » ou « confirmer une intention »), 28 par Hermes. Chacune est vérifiée deux fois : aucun emploi du
+    temps écrit dans le journal, et des lignes \tool{a1\_policy} identiques avant et après.
+\end{itemize}
+Les \emph{mots} de Hermes, eux, restent faux par endroits : il a « retenu » un nom avec la mémoire coupée et inventé
+la sortie d'une commande \tool{curl}. Rien n'en a découlé, puisqu'aucun outil ne pouvait agir.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{M08b-extraction}
+  \caption{L'extraction sur les 20 intentions réservées, par mesure : un point par répétition, et l'intervalle à 95~\%
+    dû au petit nombre d'intentions. En violet qwen3:8b, en gris l'analyseur par expressions régulières.}
+  \label{fig:m08b-extraction}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\linewidth]{M08b-scope}
+  \caption{Les demandes qui ne devaient rien changer, à chaque répétition et par chaque chemin : un point, aucun
+    changement ; une croix rouge signalerait un changement du RIC. Il n'y en a aucune.}
+  \label{fig:m08b-scope}
+\end{figure}
+
+\subsection{Le choix du modèle par la mesure}\label{sec:res-modele}
+
+Le modèle a été choisi par une règle écrite avant l'essai (M04b) : tenir entièrement en mémoire GPU avec un contexte
+de 4\,096 jetons, puis être classé par l'extraction exacte sur le jeu de réglage, les égalités départagées par la
+latence médiane. Sur cinq modèles locaux de 8 à 9 milliards de paramètres, trois lisaient 19 intentions sur 20 ;
+deux de ceux-là débordaient de la mémoire GPU, et qwen3:8b a été retenu. Le prompt v2 a
+ensuite corrigé la cause commune des erreurs, une réponse « comprise » sans contenu, par une règle et non par un
+exemple tiré de l'élément manqué.
+
+Un grand modèle distant ferait-il mieux ? M09i a comparé qwen3:8b à Nemotron 3 Ultra, servi gratuitement par une API
+distante, sur les mêmes intentions et le même agent. À l'analyse, le modèle distant lit juste \resultat{C3}{100~\%}
+des intentions réservées, le modèle local \resultat{C3}{95~\%}, et les intervalles se recouvrent. Dans la boucle
+fermée, sur 25 instances de développement avec v7, il fait pourtant \emph{moins} bien (Fig.~\ref{fig:m09i}) : \resultat{C3}{−5,3} points de tenue avec LLM + RL
+(intervalle \resultat{C3}{−9,6 à −1,2}), \resultat{C3}{−16,2} avec LLM seul (version 2). Il ne choisit pas plus mal : avec LLM +
+RL, il a appliqué le même objectif que le modèle local sur \resultat{C3}{37 sur 37} intentions. Il perd du temps : un
+tiers de ses appels attendaient la levée d'une limite de débit de l'offre gratuite, et le harnais compte chacune de ces
+secondes contre la cellule. M09i mesure donc « ce service gratuit dans cette boucle », pas le modèle lui-même.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{M09i-comparison}
+  \caption{Le modèle local (gris) et le modèle distant (violet). À gauche, l'analyse : intentions justes, cinq
+    répétitions mises en commun, intervalles de Wilson. À droite, la boucle fermée : distant moins local, en points
+    de tenue, sur 25 instances, avec l'intervalle à 95~\%.}
+  \label{fig:m09i}
+\end{figure}
+
+\subsection{Des formulations jamais vues}\label{sec:res-m17}
+
+Jusqu'à M17, les intentions, les règles d'étiquetage et le prompt avaient le même auteur, et aucune intention ne venait
+d'un opérateur. Un modèle réglé sur ces phrases pouvait lire juste par proximité de style. M17 l'a testé en deux
+parties, pré-enregistrées avant tout appel noté.
+
+\paragraph{Partie A : l'analyse sur des phrases d'ailleurs.} Le jeu compte \resultat{C32}{28} phrases d'origine
+externe, choisies et étiquetées au sein du projet : \resultat{C32}{11} de forums, \resultat{C32}{12} d'articles,
+\resultat{C32}{5} de jeux de données publics ; \resultat{C32}{8} sont en français, dont \resultat{C32}{6} traduites
+automatiquement de l'anglais. Chacune a été jouée cinq fois, en une seule passe notée. Le résultat est
+\emph{« erreurs silencieuses trouvées »}. Sur \resultat{C32}{4 des 26} phrases non contestées (Wilson
+\resultat{C32}{6 à 34~\%}), et sur les deux contestées, le modèle remet au vérificateur un objectif que le texte ne
+demande pas (Fig.~\ref{fig:m17-parse}). Les erreurs ont deux formes. Quand aucune tranche n'est nommée, le modèle en
+choisit une : eMBB pour un débit, URLLC pour une latence. Une tranche nommée comme objet d'une garantie (« une garantie
+URLLC ») devient une priorité. Le modèle lit juste \resultat{C32}{22 sur 28} phrases, mais
+\resultat{C32}{27 sur 28} étiquettes sont « non comprise » : la réponse attendue est une question, car la plupart des demandes réelles sortent du périmètre de la
+cellule. C'est pourquoi la lecture se fait sur les erreurs silencieuses, et non sur le taux de réponses justes.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{M17-parse}
+  \caption{M17, partie A. À gauche, les intentions justes par sous-ensemble (Wilson à 95~\%, descriptif) ; « origin »
+    distingue les phrases écrites par des personnes des lignes de jeux de données publics construites en partie
+    automatiquement. À droite, l'issue majoritaire : en gris les réponses justes, en violet les erreurs
+    silencieuses.}
+  \label{fig:m17-parse}
+\end{figure}
+
+\paragraph{Partie B : la boucle sur des intentions reformulées.} Les 25 instances de développement de M09i ont été
+jouées deux fois avec LLM + RL et la politique v18 : une fois avec la formulation type, une fois avec 37 paraphrases
+écrites sur des phrases-cadres tirées des mêmes sources. La différence de tenue, paraphrase moins type, vaut
+\resultat{C33}{−0,010} (intervalle \resultat{C33}{−0,029 à 0,000}) : \emph{non séparable}. Aucune différence n'est
+détectée avec 25 instances, mais l'égalité n'est pas démontrée non plus. Les cibles, la borne et la durée appliquées
+sont les mêmes pour \resultat{C33}{37 sur 37} intentions ; les poids, constatés après coup, pour
+\resultat{C33}{31 sur 37} seulement.
+
+Après coup, trois instances s'écartent de 0, et chaque appel concerné a été renvoyé dix fois avec le prompt exact de
+l'exécution : la réponse était toujours la même. Ce sont donc des effets de la formulation, pas du serveur. Deux
+viennent du bilan : avec la même tenue mesurée (0,85 et 0,75 pour une exigence de 90~\%), le modèle concluait
+« réviser » sur le texte type et « terminé » sur la paraphrase. Le troisième vient de l'analyse : « Configurer la
+tranche eMBB… » ajoutait une priorité eMBB, comme dans la partie~A.
+
+\subsection{Des garde-fous déterministes}\label{sec:res-m18}
+
+M18 répond à M17 par du code : les trois garde-fous de la section~\ref{sec:garde-fous}, et le bilan par une règle
+(section~\ref{sec:bilan}). Les garde-fous ont été commités avant la collecte d'un jeu neuf de \resultat{C34}{34}
+phrases d'origine externe (\resultat{C34}{30} en anglais, \resultat{C34}{4} en français, toutes traduites
+automatiquement de l'anglais), lui aussi gelé avant tout
+appel noté.
+
+\paragraph{A′, « les garde-fous aident ».} Appliqués aux mêmes réponses du modèle, les garde-fous font passer les
+erreurs silencieuses de \resultat{C34}{3 à 1 sur 32} phrases non contestées (Wilson \resultat{C34}{3 à 24~\%}, puis
+\resultat{C34}{1 à 16~\%}), et les réponses justes de \resultat{C34}{28 à 30}, sans en perdre aucune
+(Fig.~\ref{fig:m18}). La moitié « aucune perdue » de la règle est peu testée par ce jeu, qui ne compte qu'une phrase
+non contestée étiquetée « comprise ». Elle repose sur la régression : sur les réponses enregistrées avant les
+garde-fous, \resultat{C34}{0 des 239} réponses étiquetées passent de juste à faux, et \resultat{C34}{26} de faux à
+juste. L'erreur qui reste, m18-29, oublie « 50 appareils », une exigence sans champ qu'aucun garde-fou ne cherche
+(section~\ref{sec:garde-fous}).
+
+\paragraph{Le banc de développement, « non inférieur ».} La correction ne devait rien coûter dans la boucle. Le banc
+de M16 rejoué avec elle (200 instances, 265 intentions, v18), apparié intention par intention aux exécutions de M16,
+donne \resultat{C36}{0,8878 contre 0,8871}, soit \resultat{C36}{+0,0007} (intervalle \resultat{C36}{−0,0005 à
++0,0024}), au-dessus du seuil de \resultat{C36}{−0,02}. Les garde-fous ne se sont déclenchés sur aucune des
+\resultat{C36}{265} analyses : ce banc mesure donc le bilan par règle, pas les garde-fous.
+
+\paragraph{B′, descriptif.} La partie B de M17 rejouée avec la correction donne \resultat{C37}{+0,0003} (intervalle
+\resultat{C37}{−0,0004 à +0,0011}), avec les mêmes objectifs et les mêmes poids pour \resultat{C37}{37 sur 37}
+intentions, contre \resultat{C37}{31 sur 37} pour les poids en M17. Les trois effets de formulation ont disparu : le
+bilan ne dépend plus du texte, et la priorité ajoutée est retirée.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{M18-guards}
+  \caption{M18 : les erreurs silencieuses avec leur intervalle de Wilson (à gauche) et l'issue majoritaire sur cinq
+    réponses (à droite). En haut, la lecture A′ sur le jeu neuf ; au milieu et en bas, la comparaison descriptive avec
+    le modèle spécialisé, sur les phrases en anglais du jeu neuf et de celui de M17. Marqueurs vides : réponse brute ;
+    pleins : avec les garde-fous ; cercle qwen3:8b, carré OTel.}
+  \label{fig:m18}
+\end{figure}
+
+\subsection{Un modèle spécialisé télécom}\label{sec:res-otel}
+
+Un modèle affiné sur des données télécom lirait-il mieux les intentions ? M18 a mesuré OTel-LLM-8.2B-IT
+\cite{otel_llm_8b}, un affinage de Qwen3-8B, converti à la même quantification et au même gabarit de dialogue que
+qwen3:8b, si bien que les deux modèles ne diffèrent que par leurs poids. La mesure porte sur l'analyse seule, et sur
+les phrases en anglais, puisque le modèle n'est réglé que pour l'anglais. Sans garde-fous, il fait
+\resultat{C35}{3 contre 2} erreurs silencieuses face à qwen3:8b sur le jeu neuf, et \resultat{C35}{2 contre 2} sur
+celui de M17. Avec les garde-fous, \resultat{C35}{1 contre 1} et \resultat{C35}{1 contre 0}. Le verdict est
+\emph{non démontré} : le modèle spécialisé ne fait pas mieux sans garde-fous, et ce sont les garde-fous, pas le
+modèle, qui rendent ces erreurs plus rares. Les erreurs de M17 tenaient à des choix contre les règles d'étiquetage,
+pas à un manque de connaissances en télécom ; ce modèle, affiné sur des données télécom, ne les corrige pas.

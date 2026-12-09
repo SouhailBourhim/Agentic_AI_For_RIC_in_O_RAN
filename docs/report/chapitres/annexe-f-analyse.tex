@@ -1,0 +1,123 @@
+% Annexe F : l'analyse par le LLM. Les deux prompts sont recopiés tels que agent/prompts.py les contient (version
+% d'analyse v2) ; tests/test_report.py vérifie qu'ils n'ont pas dérivé. Sources : agent/prompts.py, agent/llm.py,
+% agent/graph.py (llm_parse, reflect_decision), agent/parser.py (grounding), agent/schema.py.
+\section{L'analyse par le LLM}\label{ann:analyse}
+
+Le chapitre~\ref{ch:07-agent} décrit l'analyse, le plan, les garde-fous et le bilan. Cette annexe en donne le texte :
+les prompts, les réglages de l'appel au modèle, les listes de mots des garde-fous et la règle du bilan.
+
+\paragraph{L'appel au modèle.} Le modèle (\tool{qwen3:8b} par défaut) est servi par Ollama avec une température nulle,
+pour que le même prompt donne la même réponse, et une fenêtre de contexte de 4\,096 jetons, au-delà de laquelle le cache
+du modèle déborde de la mémoire GPU. Le mode de raisonnement du modèle est coupé. Pour l'analyse, la réponse est
+contrainte par le schéma JSON de \tool{ParsedIntent} ; une réponse qui ne le respecte pas est redemandée une fois, et
+après deux échecs l'analyse est \emph{illisible} : rien n'est appliqué. Une réponse « comprise » qui ne fixe ni
+priorité, ni débit, ni borne devient une question (règle 16), puis les garde-fous s'appliquent.
+
+\paragraph{Le prompt d'analyse.} C'est la version \tool{v2} : la v1 lisait juste 19 des 20 intentions du jeu de
+réglage, et la v2 lui ajoute la règle~7. Le texte de l'opérateur suit trois exemples, donnés comme des échanges
+complets, tous tirés du jeu de réglage (Tab.~\ref{tab:exemples-analyse}) ; le jeu réservé, commité avant ce prompt,
+n'a jamais servi à le régler.
+\begin{Verbatim}[fontsize=\footnotesize,frame=single]
+You read an operator's request for a 5G cell with three network slices:
+- embb: mobile broadband (video, streaming, "haut débit")
+- urllc: ultra-reliable low latency (critical, real-time, robots, "faible latence")
+- be: best effort (background traffic, "le reste")
+The request may be in French or English. Reply ONLY with JSON matching the schema.
+
+Rules:
+1. Extract only what the text says. Never invent a number. Anything not stated is null.
+2. min_thr_mbps: a throughput the operator asks to guarantee for a slice, in Mb/s
+   (Gb/s x 1000, kb/s / 1000). "garantir / guarantee / assurer / at least / au moins".
+3. max_latency_ms: a latency bound, in ms (s x 1000). Latency bounds apply to urllc only.
+   "latence / latency / délai / delay / sous / below / under".
+4. priority: the slice the operator wants favoured or protected
+   ("prioriser / protéger / favoriser / priority / protect"), else null.
+5. duration_s: how long the request lasts, in seconds (min x 60, h x 3600), else null.
+6. If a number cannot be tied to one slice, if the request contradicts itself, asks for
+   something impossible to express with these fields, or is not about these slices: set
+   understood=false and write ONE short question in clarification (same language as the
+   request). Otherwise understood=true and clarification=null.
+7. understood=true needs at least one of priority, min_thr_mbps, max_latency_ms set. A
+   request that sets none of them (switch a slice off, cap a slice, anything else) cannot
+   be expressed: understood=false with a question.
+\end{Verbatim}
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Les trois exemples du prompt d'analyse (jeu de réglage, t01, t02 et t15) et la réponse qu'ils montrent.}
+  \label{tab:exemples-analyse}
+  \begin{tabularx}{\linewidth}{@{}P{6.2cm}L@{}}
+    \toprule
+    Texte & Réponse montrée \\
+    \midrule
+    « Garantir 10 Mb/s au slice URLLC avec une latence de 10 ms pendant 5 minutes. » & comprise ; URLLC~$\geq$~10~Mb/s,
+      borne de 10~ms, 300~s \\
+    « Prioritise eMBB for 30 minutes and make sure best effort keeps at least 3 Mb/s. » & comprise ; priorité eMBB,
+      best effort~$\geq$~3~Mb/s, 1\,800~s \\
+    « Mets 15 Mb/s pour une heure. » & non comprise ; question « Pour quel slice : eMBB, URLLC ou best effort ? » \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Le prompt du plan.} Le plan reçoit les faits et appelle un seul outil par tour. Dans le mode proposé, son
+prompt système est le suivant ; celui de la référence « LLM seul » est propre à ce mode :
+\tool{set\_slice\_share} et des conseils de dimensionnement, sans \tool{get\_kpis} ni révision (sa version~2, celle de
+M09b, donne la capacité de la cellule et une règle de part minimale).
+\begin{Verbatim}[fontsize=\footnotesize,frame=single]
+You are the agent of a 5G RAN Intelligent Controller. An RL controller sets the
+PRB split of three slices (embb, urllc, be) every second; you only give it an OBJECTIVE.
+Call exactly ONE tool per turn.
+- To start, call set_rl_objective built from the extracted facts:
+  importance 0-10 per slice: the priority slice high (8), the others low (2 or 3); with no
+  priority, give every slice 3 (the targets protect themselves); min_thr_mbps, max_latency_ms
+  and duration_s exactly as extracted, never larger.
+- If the verifier rejected your last objective, read its reason and propose a corrected one
+  that still serves the operator (outside demo mode, for example a lower target or a
+  shorter duration).
+- If a reflection asks for a revision, propose a better objective (usually a higher
+  importance for the slice that missed its target), within what the operator asked.
+- Call get_kpis only if you need the current load to decide.
+- Call finish when no acceptable objective exists, with a one-sentence reason.
+\end{Verbatim}
+Le code borne ensuite ce que le plan propose : les importances sont ramenées entre 0 et 10 et normalisées en poids, une
+durée non énoncée prend la valeur par défaut, et sans priorité énoncée le premier objectif garde les poids par défaut
+(section~\ref{sec:extraction}).
+
+\paragraph{Les listes de mots des garde-fous.} Les garde-fous (\tool{grounding}, \tool{agent/parser.py}) lisent le
+texte en minuscules et sans accents. Leurs listes sont fermées et viennent des règles d'étiquetage
+(Tab.~\ref{tab:mots-garde-fous}) ; une flexion d'un mot de la liste compte, pour qu'une réponse juste ne devienne pas
+une question.
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Ce que chaque garde-fou cherche dans le texte normalisé.}
+  \label{tab:mots-garde-fous}
+  \begin{tabularx}{\linewidth}{@{}P{2.4cm}L@{}}
+    \toprule
+    Garde-fou & Mots reconnus \\
+    \midrule
+    G1, eMBB & son nom (\emph{embb}), \emph{haut débit}, \emph{broadband}, \emph{vidéo(s)}, \emph{streaming} \\
+    G1, URLLC & son nom (\emph{urllc}), \emph{critical} (sauf \emph{non-critical}), \emph{slice} ou \emph{tranche
+      critique}, \emph{real-time}, \emph{temps réel}, \emph{robot(s)}, \emph{robotic}, \emph{robotique(s)},
+      \emph{(ultra-)low latency}, \emph{(ultra, très) faible latence}, \emph{latence (ultra, très) faible} \\
+    G1, best effort & \emph{best effort}, \emph{slice} ou \emph{tranche be}, \emph{be slice}, \emph{background},
+      \emph{backup(s)}, \emph{trafic de fond}, \emph{le reste} \\
+    G2, voie montante & \emph{uplink}, \emph{upstream}, \emph{upload\ldots}, et \emph{montant(e)(s)} après
+      \emph{débit}, \emph{lien}, \emph{liaison}, \emph{voie}, \emph{sens}, \emph{trafic} ou \emph{flux} (pas « le
+      montant ») \\
+    G3, priorité & les racines \emph{priori\ldots}, \emph{protect\ldots}, \emph{protég\ldots}, \emph{favor\ldots},
+      \emph{favour\ldots}, \emph{favoris\ldots} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Quand un garde-fou transforme la réponse en question, la question est fixe et bilingue. G2 : « La cellule ne contrôle
+que le sens descendant : un débit montant est hors périmètre. » G1 : « La demande ne nomme pas le slice \ldots{} :
+lequel ? ». S'il ne reste aucun fait : « Je n'ai trouvé aucun objectif exprimable (débit minimum, latence, priorité).
+Que faut-il changer ? ». Chaque phrase est suivie de sa traduction anglaise.
+
+\paragraph{La règle du bilan.} Depuis M18, le bilan n'appelle plus le modèle. \tool{reflect\_decision}
+(\tool{agent/graph.py}) révise l'objectif si une cible énoncée, ou la borne, a été tenue moins de
+\constante[100]{agent.tools.Settings.good_enough}{90}~\% du temps de l'observation, et conclut sinon ; sa raison nomme
+les cibles manquées. Le prompt de bilan de M17, qui demandait la même décision au modèle, reste dans
+\tool{agent/prompts.py} comme trace : \tool{eval/m17.py} s'en sert pour renvoyer les appels enregistrés de M17.

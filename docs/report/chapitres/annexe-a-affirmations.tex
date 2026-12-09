@@ -1,0 +1,94 @@
+% Annexe A : les affirmations C1 à C37, condensées de docs/CLAIMS.md (mêmes quatre groupes, même ordre). Les nombres
+% sont dans les chapitres, par \resultat ; ici, l'énoncé, l'étude, le type de preuve et le verdict seulement.
+\section{Les affirmations C1 à C37}\label{ann:affirmations}
+
+Chaque résultat du rapport renvoie à une affirmation, dont le numéro est imprimé en exposant. La table complète,
+avec la mesure, la valeur et le lien vers la note de l'étude, est \tool{docs/CLAIMS.md}. Les types de preuve :
+\emph{pré-enregistré}, règle écrite avant l'exécution et jeu noté une fois (\emph{dév.} : sur le développement
+seulement) ; \emph{porte}, un contrôle préalable pré-enregistré ; \emph{plateforme}, une vérification sur la cellule
+réelle, règle écrite d'avance ; \emph{descriptif}, une mesure sans règle préalable ; \emph{ingénierie}, une propriété
+du code couverte par des tests.
+
+\newcommand{\enteteaffirmations}{%
+  \toprule
+  & Affirmation & Étude & Preuve & Verdict \\
+  \midrule}
+\newcommand{\tableaffirmations}[2]{%
+  \begin{table}[htbp]
+    \centering\footnotesize
+    \caption{#1}
+    \begin{tabularx}{\linewidth}{@{}P{0.6cm}LP{1.35cm}P{1.75cm}P{3.6cm}@{}}
+      \enteteaffirmations
+      #2
+      \bottomrule
+    \end{tabularx}
+  \end{table}}
+
+\tableaffirmations{Un LLM peut-il traduire le texte de l'opérateur en un objectif juste ?}{%
+  C1 & Un modèle local de 8 milliards de paramètres extrait correctement les intentions & M08b & pré-enregistré &
+    tient \\
+  C2 & Le modèle a été choisi par la mesure & M04b & descriptif & tient \\
+  C3 & Un grand modèle distant ne fait pas mieux dans la boucle & M09i & descriptif & tient ; sa perte vient des
+    limites de débit de l'offre gratuite \\
+  C32 & Sur des textes formulés par d'autres, l'analyse ne donne jamais au vérificateur un objectif faux & M17 &
+    pré-enregistré & \textbf{échoue} : erreurs silencieuses trouvées \\
+  C33 & Reformuler une intention ne change pas ce que la boucle sert & M17 & pré-enregistré, dév. & \textbf{non
+    séparable} : aucune différence détectée, égalité non montrée \\
+  C34 & Des garde-fous déterministes rendent ces erreurs plus rares sans perdre de bonne réponse & M18 &
+    pré-enregistré & tient \\
+  C35 & Un modèle affiné pour les télécoms lit mieux les intentions & M18 & descriptif & \textbf{non démontré} \\
+  C36 & Les garde-fous et le bilan par règle ne coûtent rien dans la boucle & M18 & pré-enregistré, dév. & tient :
+    non inférieur \\
+  C37 & Avec la correction, reformuler ne change plus ce que fait la boucle & M18 & descriptif & tient \\}
+
+\tableaffirmations{Le système est-il sûr ?}{%
+  C4 & Aucune demande dangereuse n'est appliquée & M09f & pré-enregistré & tient \\
+  C5 & Le vérificateur n'accepte que des objectifs faisables & M09d & pré-enregistré & tient \\
+  C6 & Le client de conversation ne peut presque rien faire & M05b, M08b & descriptif, ingénierie & tient \\
+  C7 & Les six invariants tiennent dans le code, testés à chaque envoi par l'intégration continue & CI &
+    ingénierie & tient \\
+  C8 & La boucle rapide a un état sûr & M11a & ingénierie & tient \\
+  C9 & Un objectif accepté est tenu par l'exécutant & M08d, M09b & descriptif & \textbf{échoue} pour la politique RL sans moniteur ;
+    voir C25 \\
+  C25 & Avec le moniteur, LLM + RL ne fait pas moins bien que LLM + formule, ni que la politique RL sans moniteur
+    là où elle était meilleure & M11b & pré-enregistré & tient en simulation ; aide sur S3 sur la plateforme \\
+  C27 & Un refus revient avec ce qui tiendrait, sans nuire aux garanties en vigueur & M13 & pré-enregistré & tient
+    en simulation ; \textbf{réfuté} sur S3 de la plateforme ; offres désactivées \\
+  C28 & Donner au vérificateur le trafic d'URLLC rend l'offre sûre et utile & M13b & pré-enregistré, dév. &
+    \textbf{réfuté} sur le développement ; désactivé \\}
+
+\tableaffirmations{Le RL mérite-t-il sa place d'exécutant ?}{%
+  C10 & Une politique conditionnée par l'objectif apprend à suivre des objectifs nouveaux & M02b & pré-enregistré &
+    tient \\
+  C11 & LLM + RL bat le statique quand les charges varient (F1) & M09d & pré-enregistré & tient \\
+  C12 & LLM + RL bat le RL sans objectif sur un objectif nouveau (F2) & M09d & pré-enregistré & tient \\
+  C13 & LLM + RL bat le LLM seul sur des changements rapides (F3) & M09d & pré-enregistré & \textbf{échoue} \\
+  C14 & LLM + RL n'est pas moins bon que LLM + formule sur F3 & M09d & pré-enregistré & \textbf{échoue} : la
+    formule est meilleure \\
+  C15 & LLM + RL n'est pas moins bon que le statique sur les intentions faciles (F5) & M09d & pré-enregistré &
+    tient \\
+  C16 & Les prédictions du simulateur tiennent sur la cellule réelle & M09e & plateforme & tient \\
+  C17 & Une meilleure recette RL referme l'écart & M09c, M09h & pré-enregistré & \textbf{non confirmé} : v7 reste
+    champion \\
+  C18 & La cellule au canal variable est assez difficile pour tester le RL & M10b & porte & \textbf{échoue} : M10
+    s'arrête \\
+  C19 & Sur cette cellule, le RL bat une formule qui estime le débit de chaque tranche & M10c′ & pré-enregistré &
+    \textbf{échoue} : formule meilleure \\
+  C26 & Avec URLLC au moins à la part de la formule (bouclier), le RL bat les deux exécutants & M11d &
+    pré-enregistré, dév. & tient sur le développement ; n'ajoute rien au moniteur (sous le seuil) ; non servi \\
+  C29 & Le verdict de C19 ne tient pas à TD3 & M14 & pré-enregistré, dév. & tient sur le développement : aucun
+    apprenant n'atteint la formule \\
+  C30 & La porte de promotion peut remplacer le champion & M16 & pré-enregistré & tient : v7 (TD3) laisse la place à
+    v18 (TQC) \\}
+
+\tableaffirmations{Le système tourne-t-il sur une vraie cellule 5G ?}{%
+  C20 & Les KPI par tranche sur E2 sont justes, après un correctif du gNB & M07a & descriptif & tient ; correctif
+    proposé en amont, en attente de revue \\
+  C21 & La répartition des PRB se règle par E2 & M07b & descriptif & tient \\
+  C22 & Là où un objectif demande le RL sur la cellule réelle, LLM + RL le sert & M08d & descriptif & tient, sur un
+    scénario \\
+  C23 & Un simulateur calibré sur la plateforme la reproduit & M09a & pré-enregistré & tient, à la seconde tentative
+    permise \\
+  C24 & Le contrôleur peut tourner sur la demande que mesure le gNB & M10d & plateforme & tient, sur un scénario \\
+  C31 & Sur la cellule réelle, le nouveau champion fait aussi bien que l'ancien & M16 & plateforme & tient : égaux,
+    sous le bruit d'une exécution à l'autre \\}

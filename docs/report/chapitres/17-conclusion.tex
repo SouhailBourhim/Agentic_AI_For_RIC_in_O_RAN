@@ -1,0 +1,22 @@
+% §17 Conclusion (plan : « 17. »). Reprend la question du chapitre 1 et les réponses des chapitres 10 à 14.
+\section{Conclusion}\label{ch:17-conclusion}
+
+Ce projet a construit une chaîne complète, de la phrase de l'opérateur à la répartition des PRB d'une cellule 5G, en
+deux boucles. Un LLM local traduit l'intention en objectif ; un vérificateur déterministe l'accepte ou le refuse avec
+une raison ; une politique RL conditionnée par l'objectif décide chaque seconde, sans jamais attendre le LLM. La même
+chaîne tourne sur un simulateur calibré et sur une cellule OAI pilotée par FlexRIC, sans changement au-dessus de
+l'interface de backend.
+
+À la question posée en introduction, la réponse est oui : un LLM peut traduire l'intention en objectif sans être sur
+le chemin temps réel ni toucher la radio. Aucune demande dangereuse n'a été appliquée (\resultat{C4}{0} en 294
+parties), et la chaîne sert ce que les contrôleurs plus simples ne servent pas, en simulation comme sur la cellule
+réelle. Deux réserves accompagnent ce oui. L'exécutant RL n'est pas ce qui fait fonctionner la chaîne : une formule
+écrite à la main, avec la même information, a fait au moins aussi bien à chaque comparaison enregistrée, et c'est la
+séparation des rôles qui a permis de le mesurer. Et le maillon faible est la traduction elle-même, que le vérificateur
+ne voit pas : des garde-fous déterministes après le LLM en ont réduit les erreurs silencieuses, sans fermer la
+question du sens.
+
+La méthode compte autant que ces réponses. Chaque règle a été écrite avant l'exécution qu'elle juge, chaque jeu de
+test n'a été noté qu'une fois, sauf la seconde tentative que la règle de M09a autorisait d'avance, et les échecs sont restés écrits. C'est ce qui rend visibles les résultats négatifs de
+ce rapport, et ce qui permet de suivre chaque nombre jusqu'à sa source. Ce que ce travail laisse est moins un
+contrôleur qu'une chaîne dont chaque étage est mesuré et peut être remplacé.

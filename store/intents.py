@@ -15,7 +15,7 @@ from verifier.objective import RLObjective
 STATES = (
     "received",  # text stored, not parsed yet
     "processing",  # taken by the agent worker (M04b): its LangGraph loop is running
-    "interpreted",  # parsed into an objective, not verified yet
+    "interpreted",  # parsed into an objective the verifier accepted; not applied or sent to the console yet
     "rejected",  # by the parser, the verifier or the operator; `reason` says which and why
     "awaiting_confirmation",  # accepted by the verifier, waiting for the console (demo mode)
     "applied",  # written into the a1_policy timetable

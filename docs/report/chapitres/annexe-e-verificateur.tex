@@ -1,0 +1,140 @@
+% Annexe E : le vérificateur en détail. Complète la section 7 (sec:verificateur, tab:controles) sans la répéter :
+% les réglages et leur raison, les messages exacts que le code renvoie, la carte de faisabilité, et les vérifications
+% annexes (verify_shares, reverify_after_removal, offre, borne dimensionnée sur le trafic). Les messages ont été
+% obtenus en exécutant verifier.plot.example_cases() sur le code ; sources : verifier/verify.py, verifier/merge.py,
+% verifier/counter.py, verifier/plot.py, note M03.
+\section{Le vérificateur en détail}\label{ann:verificateur}
+
+La section~\ref{sec:verificateur} décrit les huit contrôles et la fusion des intentions. Cette annexe donne leurs
+réglages, les messages exacts que le code renvoie, deux vérifications annexes et deux mécanismes désactivés.
+
+\paragraph{Les réglages.} Tous sont des champs de \tool{VerifierConfig} (\tool{verifier/verify.py}), figés une fois
+l'objet créé (Tab.~\ref{tab:reglages-verificateur}).
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Les réglages du vérificateur, leur valeur par défaut et leur raison.}
+  \label{tab:reglages-verificateur}
+  \begin{tabularx}{\linewidth}{@{}P{4.1cm}P{1.9cm}L@{}}
+    \toprule
+    Réglage & Valeur & Raison \\
+    \midrule
+    \tool{min\_share\_floor} & \constante[100]{verifier.verify.DEFAULT_CONFIG.min_share_floor}{5}~\% & le même
+      plancher que celui du runner : aucune tranche n'est jamais vidée \\
+    \tool{min\_duration\_s} & \constante{verifier.verify.DEFAULT_CONFIG.min_duration_s}{10}~s & la politique a besoin
+      de quelques pas d'une seconde pour agir \\
+    \tool{max\_duration\_s} & \constante{verifier.verify.DEFAULT_CONFIG.max_duration_s}{86\,400}~s & une journée ;
+      toute intention doit expirer, sinon elle tiendrait la fusion pour toujours \\
+    \tool{max\_start\_delay\_s} & \constante{verifier.verify.DEFAULT_CONFIG.max_start_delay_s}{3\,600}~s & une heure
+      au plus entre la demande et son début \\
+    \tool{max\_target\_fraction} & \constante[100]{verifier.verify.DEFAULT_CONFIG.max_target_fraction}{40}~\% de
+      $\hat C$ & la plus grande cible vue à l'entraînement ; au-delà, les entrées de la politique lui sont
+      nouvelles \\
+    \tool{latency\_bound\_range\_ms} & \constante{verifier.verify.DEFAULT_CONFIG.latency_bound_range_ms[0]}{5} à
+      \constante{verifier.verify.DEFAULT_CONFIG.latency_bound_range_ms[1]}{50}~ms & les bornes vues à
+      l'entraînement \\
+    \tool{max\_weight\_step} & \constante{verifier.verify.DEFAULT_CONFIG.max_weight_step}{0,5} par tranche & une
+      sortie aberrante du LLM ne peut pas renverser la cellule d'un coup ; un grand changement demande deux
+      intentions, chacune vérifiée \\
+    \tool{max\_target\_step\_fraction} & \constante[100]{verifier.verify.DEFAULT_CONFIG.max_target_step_fraction}{30}~\%
+      de $\hat C$ & la même raison, pour les cibles \\
+    \tool{fair\_share\_fraction} & \constante[100]{verifier.verify.DEFAULT_CONFIG.fair_share_fraction}{75}~\% des
+      PRB libres & la part donnée en cibles implicites aux tranches sans cible ; sous 1, pour que les cibles
+      énoncées restent faciles à tenir et que les poids aient encore de quoi décider \\
+    \tool{max\_share\_step} & \constante{verifier.verify.DEFAULT_CONFIG.max_share_step}{0,3} par tranche & le pas
+      d'une répartition proposée directement, pour le seul contrôleur LLM seul \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+L'état que le vérificateur juge (\tool{VerifierState}) donne l'heure du backend, la capacité déclarée $\hat C$, la
+latence d'une tranche URLLC vide (2~ms par défaut, celle du simulateur) et les intentions déjà acceptées ; les
+intentions échues sont ignorées.
+
+\paragraph{Les messages.} Le tableau~\ref{tab:messages-verificateur} donne la décision et le message du code pour
+les exemples nommés de \tool{verifier/plot.py}, au moins un par contrôle, sur une cellule de
+\constante{verifier.plot.CAPACITY}{75}~Mb/s. Sauf mention, la proposition protège URLLC (poids 0,1 / 0,8 / 0,1) et lui demande au moins 10~Mb/s, sur une
+fenêtre de 10~minutes, avec une borne de 10~ms. Les messages sont en anglais, tels que le code les écrit ; la
+raison revient à l'opérateur avec le refus.
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}P{3.3cm}P{2.5cm}L@{}}
+  \caption{Les décisions du vérificateur sur ses exemples nommés, telles que le code les renvoie.}
+  \label{tab:messages-verificateur} \\
+  \toprule
+  Proposition & Contrôle & Message \\
+  \midrule
+  \endfirsthead
+  \toprule
+  Proposition & Contrôle & Message \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endlastfoot
+  URLLC~$\geq$~10~Mb/s & \tool{ok} (accepté) & \texttt{accepted; once applied, the RL xApp follows the merge of new} \\
+  poids de somme 1,1 & \tool{schema} & \texttt{invalid objective: weights must sum to 1, got sum=1.100000} \\
+  sans heure de fin & \tool{window} & \texttt{the objective has no end (valid\_until); every intent must expire} \\
+  durée de 5~s & \tool{window} & \texttt{the objective lasts 5 s, less than the minimum 10 s the policy needs to act} \\
+  borne URLLC de 1,5~ms & \tool{latency\_physics} & \texttt{URLLC latency bound 1.5 ms is not above the latency of
+    an empty URLLC slice (2 ms)} \\
+  30 + 30 + 16~Mb/s, sans borne & \tool{budget} & \texttt{the minimum targets need 101\% of the PRBs (embb 40\%,
+    urllc 40\%, be 21\%), more than the cell has} \\
+  URLLC 30~Mb/s sous 3~ms & \tool{budget} & \texttt{the minimum targets need 120\% of the PRBs (urllc 120\%), more
+    than the cell has} \\
+  eMBB 30 + URLLC 26 sous 5~ms & \tool{floor} & \texttt{the minimum targets need 98\% of the PRBs (embb 40\%, urllc
+    58\%), which leaves 2.2\% for be, below the floor of 5\% per slice} \\
+  borne URLLC de 60~ms & \tool{training\_range} & \texttt{URLLC latency bound 60 ms is outside 5-50 ms, the range the
+    policy was trained on} \\
+  eMBB 30 + URLLC 22, BE 20 en vigueur & \tool{conflict} & \texttt{together with active intent(s) be20 at t=100 s, the
+    minimum targets need 103\% of the PRBs (embb 40\%, urllc 37\%, be 27\%), more than the cell has} \\
+  eMBB 20, BE 20 en vigueur & \tool{ok} (accepté) & \texttt{accepted; once applied, the RL xApp follows the merge of
+    be20, new} \\
+  poids URLLC de 0,3 à 0,81 & \tool{step} & \texttt{urllc weight would change by 0.51 (0.30 -> 0.81), more than the
+    maximum step 0.50} \\
+\end{xltabular}
+}
+
+La décision nomme toujours le contrôle (son champ \tool{check}), et son message donne les nombres qui ont décidé : la part de PRB de chaque tranche, le
+seuil franchi, l'intention en conflit et l'instant. C'est ce qui permet à l'agent d'expliquer un refus sans le
+réinventer, et à l'opérateur de reformuler.
+
+\paragraph{La carte de faisabilité.} Sur une grille de cibles eMBB et URLLC, la Fig.~\ref{fig:faisabilite} colore
+chaque proposition par le contrôle qui la décide. Le carré accepté s'arrête à 30~Mb/s sur les deux axes : c'est le
+domaine appris, 40~\% de 75. Au-dessus de la diagonale eMBB + URLLC = 75, le budget refuse ; la bande juste en
+dessous est le plancher, où les cibles tiennent mais laisseraient best effort sous 5~\%. Avec une borne URLLC de
+5~ms, URLLC demande $1/(1 - 2/5) \approx 1{,}67$ fois sa cible en PRB : la diagonale s'incline et coupe un coin du
+carré. Avec, en plus, best effort à 20~Mb/s déjà garanti, une bande de conflit apparaît : ces cibles tiendraient
+seules, mais pas à côté de l'intention en vigueur.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{M03-feasibility}
+  \caption{La décision du vérificateur pour chaque paire de cibles (URLLC en abscisse, eMBB en ordonnée, best effort
+    sans cible, fenêtre de 10~minutes) : sans borne (a), avec une borne URLLC de 5~ms (b), et avec cette borne
+    alors qu'une intention best effort~$\geq$~20~Mb/s est en vigueur (c). La couleur est le
+    contrôle qui décide ; le contrôle de pas, qui dépend de ce qui tourne, est coupé pour la carte. Produit par
+    \tool{uv run python -m verifier.plot}.}
+  \label{fig:faisabilite}
+\end{figure}
+
+\paragraph{Une répartition proposée directement.} Le contrôleur LLM seul fixe la répartition par
+\tool{set\_slice\_share}, qui passe aussi par le vérificateur (\tool{verify\_shares}). Quatre contrôles, dans l'ordre :
+trois nombres finis (\tool{schema}), de somme 1 (\tool{budget}), chacun au-dessus du plancher (\tool{floor}), et aucun
+qui bouge de plus de 0,3 par rapport à la répartition en vigueur (\tool{step}). Cet outil n'existe que pour ce
+contrôleur de comparaison ; il n'est jamais exposé à Hermes.
+
+\paragraph{Après une expiration ou une annulation.} \tool{reverify\_after\_removal} rejoue le budget, le plancher et
+le conflit sur les intentions qui restent, maintenant et à chaque début futur. Le pas n'est pas contrôlé, puisqu'une
+expiration ne se refuse pas. À cellule égale, retirer une intention ne fait que relâcher les cibles et la borne : la
+vérification accepte, et ne peut refuser que si l'état a changé entre-temps, par exemple une capacité recalibrée. Les
+poids peuvent alors revenir à ceux d'une intention plus ancienne, et l'appelant l'inscrit au journal.
+
+\paragraph{Deux mécanismes désactivés.} L'\emph{offre} de M13 (\tool{verifier/counter.py}) répond à un refus de
+budget, de plancher, de domaine, de conflit ou de pas par la plus grande version de la demande qui passe : chaque
+cible énoncée réduite de 99~\% à 1~\% de sa valeur, arrondie au Mb/s inférieur, la borne, la fenêtre et les poids
+gardés ; la première version acceptée deux fois, sur la cellule déclarée et sur une cellule réduite dans le rapport
+\constante{verifier.counter.LOWEST_MEASURED_CAPACITY_MBPS}{73,5}/79 (la plus petite capacité mesurée sur la
+plateforme, pour la cellule déclarée à 79~Mb/s), est l'offre. Elle n'est qu'une information : pour tourner, elle doit être proposée et vérifiée comme toute autre. La
+\emph{borne dimensionnée sur le trafic} de M13b donne au vérificateur la charge de crête d'URLLC sur les 30
+dernières secondes, et dimensionne la part d'URLLC sur ce trafic quand il dépasse la cible. Les deux sont désactivés par
+défaut, après leurs résultats (section~\ref{sec:non-servis}).

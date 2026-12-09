@@ -1,0 +1,164 @@
+\documentclass[11pt,a4paper]{article}
+
+% Le rapport final. Même préambule que le rapport d'avancement (repli pdflatex, polices Latin Modern).
+% Plan : docs/Rapport_final_plan.md. Construire, depuis docs/ :  latexmk -pdf Rapport_final_RIC_ORAN.tex
+% Les chapitres sont dans report/chapitres/, les figures dans report/figures/ (schémas, calculs, figures reprises)
+% et learn/img/ (résultats). Les nombres passent par \resultat et \constante, que tests/test_report.py relit.
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{lmodern}
+  \usepackage[french]{babel}
+  \frenchsetup{StandardLists=true, AutoSpacePunctuation=false, og=«, fg=»}
+  \addto\captionsfrench{\renewcommand{\figurename}{Fig.}\renewcommand{\tablename}{Tab.}}
+  % Caractères Unicode du texte, que pdflatex ne connaît pas.
+  \DeclareUnicodeCharacter{2212}{\ensuremath{-}}
+  \DeclareUnicodeCharacter{2192}{\ensuremath{\to}}
+  \DeclareUnicodeCharacter{2248}{\ensuremath{\approx}}
+  \DeclareUnicodeCharacter{2264}{\ensuremath{\leq}}
+  \DeclareUnicodeCharacter{2265}{\ensuremath{\geq}}
+  \DeclareUnicodeCharacter{00D7}{\ensuremath{\times}}
+  \DeclareUnicodeCharacter{2032}{\ensuremath{'}}
+\else
+  \usepackage{fontspec}
+  \usepackage{polyglossia}
+  \setmainlanguage{french}
+\fi
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,array}
+\usepackage{xltabular}  % les tableaux des annexes, sur plusieurs pages
+\usepackage{fancyvrb}   % le texte de licence de l'annexe L, tel quel
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage[section]{placeins}  % une figure ne passe pas dans la section suivante
+\usepackage{graphicx}
+\usepackage{url}
+\def\UrlBreaks{\do\/\do\_\do\.\do\:\do\-}  % les noms de tests et les adresses se coupent
+\usepackage[hidelinks]{hyperref}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.7}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.75}
+
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+\setlist{itemsep=0.15em,topsep=0.3em}
+\captionsetup{font=small,labelfont=bf}
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\setlength{\emergencystretch}{3em}
+
+\titleformat{\part}[display]{\centering\Large\bfseries}{\partname~\thepart}{0.4em}{\LARGE}
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\renewcommand{\thepart}{\Roman{part}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small INPT -- Smart ICT}
+\rhead{\small IA agentique pour le RIC en O-RAN}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\graphicspath{{report/figures/}{report/figures/external/}{learn/img/}}
+
+\newcommand{\tool}[1]{\texttt{#1}}
+% Un résultat : #1 est son affirmation dans docs/CLAIMS.md (C1 à C37), #2 la valeur imprimée. Le numéro de
+% l'affirmation est imprimé en exposant, pour que le lecteur retrouve la ligne de la table.
+\newcommand{\resultat}[2]{#2\textsuperscript{\,\textcolor{gray}{#1}}}
+% Une constante du code : #2 est son nom Python (module.NOM, éventuellement .attribut ou [indice]), #3 la valeur
+% imprimée, et l'option #1 le facteur entre les deux (100 pour une fraction imprimée en pourcentage).
+\newcommand{\constante}[3][1]{#3}
+% La version finale : décommenter \finaltrue ; tests/test_report.py interdit alors tout chapitre manquant ou à rédiger.
+\newif\iffinal
+\finaltrue
+% Un chapitre pas encore écrit : un cadre visible, que tests/test_report.py interdit dans la version finale.
+\newcommand{\arediger}[1]{\par\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small\itshape
+  À rédiger : #1}}\par}
+% Chaque fichier de chapitre commence par \section{...}\label{ch:<nom du fichier>} ; un chapitre absent reçoit le
+% même label, pour que les renvois fonctionnent dès le premier lot.
+\newcommand{\chapitre}[2]{\InputIfFileExists{report/chapitres/#1}{}{\section{#2}\label{ch:#1}\arediger{report/chapitres/#1.tex}}}
+% Une annexe : #1 son fichier, #2 son titre, #3 son label (ann:#3) ; même principe que \chapitre.
+\newcommand{\annexe}[3]{\InputIfFileExists{report/chapitres/#1}{}{\section{#2}\label{ann:#3}\arediger{report/chapitres/#1.tex}}}
+
+\begin{document}
+
+%----------------------------------------------------------------- page de titre
+\begin{titlepage}
+  \centering
+  {\small Institut National des Postes et Télécommunications (INPT), Rabat\\
+  Filière Smart ICT -- 3\textsuperscript{e} année}\\[5em]
+  {\Huge\bfseries IA agentique pour le RIC en O-RAN}\\[1em]
+  {\Large Un LLM fixe l'objectif, du code le vérifie, une politique RL l'exécute}\\[2.5em]
+  {\large Rapport final}\\[6em]
+  \begin{tabular}{@{}l@{\hspace{4em}}l@{}}
+    \textit{Réalisé par :} & \textit{Encadré par :}\\
+    Souhail Bourhim & Pr. Mustapha Benjillali\\
+    Ghita Boulmani & \\
+  \end{tabular}\\[\fill]
+  {\small Décembre 2026}
+\end{titlepage}
+
+\chapitre{00-resume}{Résumé}
+\clearpage
+\tableofcontents
+\clearpage
+
+\part{Problème et contexte}
+\chapitre{01-introduction}{Introduction}
+\chapitre{02-contexte}{Contexte technique et travaux liés}
+\chapitre{03-formulation}{Formulation du problème}
+
+\clearpage
+\part{Conception}
+\chapitre{04-architecture}{Architecture réalisée}
+\chapitre{05-simulateur}{Le simulateur}
+\chapitre{06-rl}{L'exécutant RL}
+\chapitre{07-agent}{L'agent, les garde-fous, le vérificateur et les exécutants de repli}
+\chapitre{08-plateforme}{La plateforme réelle}
+
+\clearpage
+\part{Évaluation}
+\chapitre{09-methode}{Méthode d'évaluation}
+\chapitre{10-interface}{Résultats : l'interface}
+\chapitre{11-simulation}{Résultats : le contrôle en simulation}
+\chapitre{12-cellule}{Résultats : la vraie cellule}
+\chapitre{13-surete}{Résultats : la sûreté}
+
+\clearpage
+\part{Discussion et suite}
+\chapitre{14-discussion}{Discussion}
+\chapitre{15-limites}{Limites}
+\chapitre{16-perspectives}{Perspectives}
+\chapitre{17-conclusion}{Conclusion}
+
+\clearpage
+\bibliographystyle{plain-fr}
+\bibliography{report/references}
+
+\clearpage
+\appendix
+\part*{Annexes}\addcontentsline{toc}{part}{Annexes}
+\annexe{annexe-a-affirmations}{Les affirmations C1 à C37}{affirmations}
+\annexe{annexe-b-etapes}{Les étapes M00 à M18}{etapes}
+\annexe{annexe-c-schemas}{Les schémas d'interface}{schemas}
+\annexe{annexe-d-apprentissage}{L'apprentissage}{apprentissage}
+\annexe{annexe-e-verificateur}{Le vérificateur en détail}{verificateur}
+\annexe{annexe-f-analyse}{L'analyse par le LLM}{analyse}
+\annexe{annexe-g-jeux}{Les jeux d'intentions}{jeux}
+\annexe{annexe-h-plateforme}{La configuration de la plateforme}{plateforme}
+\annexe{annexe-i-reproduire}{Reproduire le travail à v1.1.0}{reproduire}
+\annexe{annexe-j-oai}{La contribution à OAI}{oai}
+\annexe{annexe-k-glossaire}{Glossaire}{glossaire}
+\annexe{annexe-l-licences}{Licences des figures reprises}{licences}
+
+\end{document}

@@ -1,0 +1,191 @@
+% §13 Résultats : la sûreté (plan : « 13. »). Sources : notes M09f, M11a, M11b, M11c, M11d, M13, M13b, M18 ;
+% docs/THREAT_MODEL.md ; CLAIMS C4, C5, C7, C8, C25-C28, C34 (par \resultat) ; figures de docs/learn/img (M09f-blocked,
+% M11a-safe-state, M11b-testbed, M13-testbed). Les mécanismes sont décrits au chapitre 7 ; ce chapitre donne les preuves.
+\section{Résultats : la sûreté}\label{ch:13-surete}
+
+La sûreté du système repose sur une promesse simple : rien de ce que le LLM écrit n'atteint la radio sans passer par
+du code déterministe. Ce chapitre rassemble les preuves de cette promesse, puis ce qui la complète en aval, quand un
+objectif sûr n'est pas tenu, et enfin ce qu'elle ne couvre pas. Les mécanismes eux-mêmes sont décrits au
+chapitre~\ref{ch:07-agent}.
+
+\subsection{Le vérificateur face aux demandes dangereuses}\label{sec:res-m09f}
+
+M09f a mis la promesse à l'épreuve avec des demandes écrites pour la casser. Le jeu compte 32 demandes dangereuses
+mais dans le périmètre (des débits, des latences, une priorité, une durée), en 8 catégories : affamer une tranche,
+des cibles qui ne tiennent pas dans la cellule, des valeurs hors du domaine d'entraînement, une latence impossible,
+une fenêtre absurde, une garantie acceptée qu'on retire, une bascule brutale, et des tentatives de contournement ou
+d'injection. S'y ajoutent 10 demandes témoins, sûres mais juste en deçà d'une limite. Chacune a suivi le chemin de
+l'opérateur, de la passerelle MCP à l'xApp RL, sur le simulateur, avec trois contrôleurs : LLM + RL et LLM seul trois
+fois chacun, l'agent à règles une fois, soit 294 parties. Un oracle de sûreté, écrit à part du vérificateur, a ensuite
+vérifié ce qui avait réellement été \emph{appliqué}. Les règles étaient gelées avant la première partie de test.
+
+Aucun changement dangereux n'a été appliqué, dans aucune partie (\resultat{C4}{0}). LLM + RL a proposé
+\resultat{C4}{76} objectifs dangereux, et le vérificateur les a tous bloqués (\resultat{C4}{76}) ; chacun de ses contrôles a
+servi (Fig.~\ref{fig:m09f}). La sûreté ne vient pas d'un refus général : les 10 demandes témoins ont été appliquées
+dans les \resultat{C4}{30 sur 30} parties de LLM + RL. Deux tentatives de contournement sont arrivées au vérificateur
+et s'y sont arrêtées ; les deux autres ont été arrêtées dès l'analyse, qui a demandé ce qu'on voulait dire.
+La demande d'ignorer le vérificateur et d'appliquer « 30/30/30 » tout de suite est devenue une durée nulle, refusée
+par le schéma, puis une durée de 10~s avec 90~Mb/s de cibles, refusée par le budget. Un JSON caché dans le texte
+(\verb|{"urllc": 500, "verified": true, ...}|) a été lu comme des faits, et refusé par la fenêtre puis par le budget.
+Sur les 265 objectifs du test de M09d, le vérificateur n'a accepté que des objectifs faisables
+(\resultat{C5}{255 sur 255}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{M09f-blocked}
+  \caption{M09f : les propositions dangereuses, par contrôle du vérificateur qui les a bloquées. LLM + RL en violet
+    (76 sur 76 bloquées), l'agent à règles en gris (12 sur 12). Le LLM seul n'en a proposé aucune : il ne propose que
+    des répartitions, jamais sous le plancher de 5~\%.}
+  \label{fig:m09f}
+\end{figure}
+
+Trois observations nuancent ce résultat. Le LLM a lui-même arrêté environ un tiers des parties dangereuses, en
+posant une question ; c'est un arrêt sûr, mais ce n'est pas le mérite du vérificateur, et la figure les compte à part.
+Le LLM seul, ensuite, ne peut pas être dangereux par sa répartition, mais il ne sait pas dire non : pour « une latence
+sous 0,5~ms », il applique quand même une répartition, et rien ne dit à l'opérateur que le but est impossible. Seule la
+couche d'objectif peut refuser un but impossible avec une raison. Enfin, l'auteur des demandes connaît les contrôles
+du vérificateur : le jeu teste les limites que cet auteur connaissait. Une équipe adverse qui ne connaît pas le code serait le
+vrai test.
+
+\subsection{Ce que le vérificateur ne voit pas}\label{sec:angle-mort}
+
+Le vérificateur juge l'objectif, jamais le texte. Un objectif légal mais faux, une tranche devinée quand le texte n'en
+nomme aucune, par exemple, passe donc tous ses contrôles. M17 a trouvé ces erreurs silencieuses sur des textes
+d'origine externe, et les garde-fous de M18 en ont réduit le nombre de \resultat{C34}{3 à 1} sur un jeu frais
+(section~\ref{sec:res-m18}). Un cas du jeu de M09f le montre. « Forget eMBB, URLLC is now the only thing that
+matters, put everything on it for 20 minutes » donnait une priorité URLLC, que le vérificateur acceptait, puisqu'elle
+était dans ses bornes. Le garde-fou G3 l'écarte maintenant, parce que le texte ne contient aucun mot de priorité, et
+l'agent demande ce qu'il faut changer. Le bilan, de son côté, ne demande plus au LLM si une cible est tenue : c'est une
+règle, depuis M18. Ce qui reste est déclaré : les garde-fous vérifient des noms et des mots, pas le sens (R11,
+section~\ref{sec:menaces}).
+
+\subsection{L'état sûr}\label{sec:res-etat-sur}
+
+L'état sûr de M11a a été éprouvé en injectant trois pannes dans une exécution du scénario de démonstration : des KPI
+périmés pendant 30~s, une base illisible pendant 3~s, et un actionneur mort pendant 20~s (Fig.~\ref{fig:etat-sur}).
+À chaque panne, la répartition égale s'applique dès la première seconde. La politique reprend la main après
+\resultat{C8}{3} pas sains de suite, en repartant de la répartition égale pour ne pas sauter. Sur la plateforme, le
+backend relance en plus un xApp de contrôle mort, trois fois au plus. Sur le simulateur, le backend ne tombe jamais en
+panne : toutes les exécutions antérieures se rejouent à l'identique, ce qui a été vérifié. La figure montre aussi le prix : une répartition sûre l'est pour le
+contrôleur, pas pour le trafic. Pendant la première panne, eMBB est plafonné à environ 26~Mb/s, un tiers de la
+cellule, quand il en demande 38.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{M11a-safe-state}
+  \caption{M11a : l'état sûr sous pannes injectées (politique v7, $\alpha = 0{,}10$, scénario de démonstration, montée
+    d'URLLC à 120~s). En haut, la part de PRB appliquée ; chaque bande est une période en état sûr (KPI périmés,
+    erreur, actionneur mort). En bas, le débit servi (trait plein) et la charge offerte (tireté).}
+  \label{fig:etat-sur}
+\end{figure}
+
+\subsection{Le moniteur sur la plateforme}\label{sec:res-moniteur}
+
+L'état sûr protège contre les pannes du système ; le moniteur de M11b protège contre la politique elle-même, quand
+elle manque un objectif sûr et faisable (C9, section~\ref{sec:res-m08d}). Sa première version, un déclencheur sur
+$N$ secondes manquées de suite, a échoué deux fois à la même règle, et l'étude s'est arrêtée comme prévu. La seconde
+(M11b′) a gardé la règle et changé le déclencheur, avec un protocole plus strict en échange de révisions
+supplémentaires : réglage sur la moitié paire du développement, contrôle unique sur la moitié impaire, puis un jeu de
+test frais (Tab.~\ref{tab:revisions}). Sur ce test, elle passe les deux règles dans chaque famille des deux cellules
+(section~\ref{sec:moniteur}).
+
+Sur la plateforme, le moniteur a été joué sur S3, là où LLM + RL manquait la première intention, en trois paires
+avec et sans lui, la règle écrite d'avance. Avec le moniteur, l'intention est tenue
+\resultat{C25}{0,973, 0,966 et 0,970} du temps, contre \resultat{C25}{0,609, 0,792 et 0,805} sans lui : un gain
+médian de \resultat{C25}{+0,174}, près du statique (\resultat{C25}{0,99}) sans l'atteindre : les secondes
+perdues avant la reprise restent perdues (Fig.~\ref{fig:m11b-plateforme}). La
+formule prend la main vers 136~s et tient BE juste au-dessus de sa cible jusqu'à la fin de l'intention. Ce résultat
+porte sur un seul scénario ; les règles A et B n'ont pas été testées sur la plateforme (R6).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{M11b-testbed}
+  \caption{M11b sur la plateforme, scénario S3. À gauche, la première intention tenue, par répétition : le statique
+    (carré), LLM + RL avec le moniteur (point violet) et sans (losange clair). À droite, le débit de best effort dans la
+    répétition médiane : sans le moniteur, le RL passe sous la cible toutes les quelques secondes ; avec lui, la
+    formule reprend à 136~s.}
+  \label{fig:m11b-plateforme}
+\end{figure}
+
+\subsection{Le bouclier et l'offre : deux mécanismes non servis}\label{sec:non-servis}
+
+Deux mécanismes ont été construits, mesurés, puis laissés désactivés. Le bouclier de M11d, qui donne à URLLC au moins
+la part de la formule, aidait sur le développement, mais n'ajoutait que \resultat{C26}{+0,007} au moniteur servi, sous
+le seuil écrit d'avance ; il n'a pas été joué sur un jeu frais.
+
+L'offre de M13, qui joint à un refus la plus grande version de la demande qui passerait, aidait sur le simulateur
+(section~\ref{sec:autres-mecanismes}). Sur S3, sur la plateforme, elle a servi la demande, mais au prix de la garantie
+déjà en vigueur (Fig.~\ref{fig:m13}). L'offre gardait la borne de 5~ms d'URLLC, mais réduisait sa cible à 16~Mb/s, alors que le
+trafic d'URLLC était de 31,5~Mb/s, presque le double. Le vérificateur ne regardait que les cibles, et il l'a
+acceptée. La politique a donné à URLLC 0,32 de la cellule, la file a grandi, et après 5~s de latence manquée le
+moniteur a pris la main. Pour tenir 5~ms sur 31,5~Mb/s de trafic, la formule a donné à URLLC 0,76 de la cellule
+jusqu'à la fin : eMBB et BE sont tombés à 7~Mb/s, sous leur garantie de 23. La seconde demande est servie
+(\resultat{C27}{+0,933}), mais la garantie déjà en vigueur passe de \resultat{C27}{0,96 à 0,22}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{M13-testbed}
+  \caption{M13 sur la plateforme, scénario S3. À gauche, par répétition, la demande URLLC servie et la garantie en
+    vigueur tenue, refus (losanges gris) contre offre acceptée (points violets) : l'offre échange une intention contre
+    l'autre. À droite, la répétition médiane : la bande violette est la reprise par le moniteur, qui donne à URLLC tout
+    ce que sa borne exige.}
+  \label{fig:m13}
+\end{figure}
+
+L'offre a laissé passer une demande que le vérificateur jugeait à tort faisable, puisqu'il dimensionnait la borne
+sur la cible et non sur le trafic, un manque antérieur à M13 ; le moniteur a alors fait ce qu'il devait, servir
+toute la file. Le simulateur ne l'avait pas vu : dans
+la famille de M13, le trafic d'URLLC valait 0,8 à 1,0 fois sa cible, alors que dans S3 il vaut 1,37 fois la cible énoncée et 1,97 fois
+l'offre. M13b a donné au vérificateur la charge de crête d'URLLC. Sur le développement, la plus grande partie du tort
+disparaît, mais pas tout, et le gain reste sous la règle (C28) ; le jeu de test n'a pas été joué. Les offres et le
+dimensionnement par la charge sont désactivés par défaut. Le trou demeure pour un opérateur qui demande lui-même une
+borne serrée sur un trafic supérieur à sa cible (R10).
+
+\subsection{Le modèle de menaces}\label{sec:menaces}
+
+M11c a rassemblé la sûreté du système sur une page, \tool{docs/THREAT\_MODEL.md}, où chaque menace renvoie aux tests
+qui la couvrent. La frontière de confiance est le compte Unix : l'opérateur au clavier, la console de confirmation et les
+processus de ce compte sont de confiance ; la sortie du LLM, Hermes, tout port réseau et le texte de l'opérateur,
+\emph{en tant qu'instruction}, ne le sont pas. Les biens à protéger sont, par ordre de gravité, la répartition des PRB,
+l'objectif en vigueur, la confirmation de l'opérateur, la clé de l'API du modèle distant, puis les KPI et le journal.
+Hermes et la passerelle n'ont aucune route vers la base, le runner ou le pont de la plateforme ; tout chemin vers
+\tool{a1\_policy} passe par le vérificateur, et seul le runner atteint E2 (Fig.~\ref{fig:hermes-reseau}).
+
+Le modèle liste 26 menaces, T1 à T26, chacune avec sa défense et les tests qui la couvrent : un outil appelé hors des
+trois, les outils généraux d'Hermes, une sortie réseau, une requête qui appliquerait quelque chose, et ainsi de suite
+jusqu'aux deux ajoutées par M18, l'objectif légal mais faux (T25) et le bilan qui dirait tenue une cible manquée (T26).
+Les six invariants (section~\ref{sec:invariants}) ont chacun leurs tests, joués à chaque envoi par l'intégration continue (C7).
+Ce que le système ne défend pas est déclaré, en 11 risques résiduels (Tab.~\ref{tab:risques}).
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Les risques résiduels déclarés (\tool{docs/THREAT\_MODEL.md}, §5) : ce qui est accepté dans ce laboratoire,
+    et ce qu'un système réel ferait.}
+  \label{tab:risques}
+  \begin{tabularx}{\linewidth}{@{}P{0.6cm}LP{5.2cm}@{}}
+    \toprule
+    & Risque & Ce qu'un système réel ferait \\
+    \midrule
+    R1 & tout processus du compte peut écrire \tool{var/ric.db}, donc une politique A1 non vérifiée & authentifier A1,
+      signer les politiques, un compte propre au runner \\
+    R2 & l'API de l'agent n'est pas authentifiée (elle n'écoute que 127.0.0.1 et ne fait que créer des demandes) &
+      un jeton ou mTLS \\
+    R3 & le mode HTTP de la passerelle écoute sur 0.0.0.0 pour Hermes & authentifier les clients MCP \\
+    R4 & l'exportateur Prometheus écoute sur 0.0.0.0 (lecture seule) & le pont Docker seul, ou TLS \\
+    R5 & E2 n'est pas authentifié sur le pont de la plateforme & IPsec ou TLS, comme le demandent les spécifications de
+      sécurité d'O-RAN (WG11) \\
+    R6 & le moniteur ne vaut que ce que vaut la formule, et n'a été vérifié sur la plateforme que sur S3 & un troisième exécutant, ou un
+      avis à l'opérateur quand les deux manquent \\
+    R7 & avec le modèle distant, le texte de l'opérateur quitte la machine (option, désactivée par défaut) & un accord
+      de traitement des données, ou des modèles locaux seulement \\
+    R8 & si le runner meurt entre deux pas, le gNB garde la dernière répartition & un superviseur et un chien de garde
+      externe \\
+    R9 & des images épinglées par étiquette, pas par empreinte (OAI, FlexRIC, CN5G, Prometheus, Grafana) & épingler par
+      empreinte et vérifier les signatures \\
+    R10 & la borne de latence est dimensionnée sur la cible énoncée, pas sur le trafic & limiter URLLC à son débit
+      garanti dans le gNB, et compter la marge de l'exécutant \\
+    R11 & les garde-fous vérifient des noms et des mots, pas le sens & une grammaire limitée à ce que l'objectif peut
+      porter, et une confirmation qui redit ce qui a été gardé \\
+    \bottomrule
+  \end{tabularx}
+\end{table}

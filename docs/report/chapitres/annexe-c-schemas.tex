@@ -1,0 +1,150 @@
+% Annexe C : les schémas des interfaces. Sources : gateway/server.py (les trois outils), agent/service.py (l'API HTTP),
+% verifier/objective.py (RLObjective), store/intents.py (les états), store/db.py (les tables de var/ric.db),
+% store/a1_policy.py, store/events.py (le journal), console/__main__.py. Écrit/lu : grep des modules, hors tests.
+\section{Les schémas des interfaces}\label{ann:schemas}
+
+Le chapitre~\ref{ch:04-architecture} décrit les composants et leurs liens. Cette annexe donne ce qui passe sur chaque
+lien : les trois outils de la passerelle, l'objectif, les états d'une intention, les tables de la base partagée, le
+journal des événements et les commandes de la console.
+
+\paragraph{Les trois outils de la passerelle.} Chaque outil (\tool{gateway/server.py}) est un seul appel à l'API HTTP
+du service de l'agent (Tab.~\ref{tab:outils-mcp}). Les paramètres sont des chaînes et des nombres simples, vérifiés
+par la passerelle avant tout appel : un appel refusé ne fait aucune requête HTTP, et il est inscrit au journal avec
+la raison du refus. La passerelle n'a ni client ni route vers FlexRIC, OAI, la base ou le runner (invariant~2).
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Les trois outils exposés à Hermes, et l'appel que chacun fait au service de l'agent.}
+  \label{tab:outils-mcp}
+  \begin{tabularx}{\linewidth}{@{}P{2.2cm}P{3.6cm}P{2.6cm}L@{}}
+    \toprule
+    Outil & Paramètres, vérifiés par la passerelle & Appel HTTP & Réponse \\
+    \midrule
+    \tool{submit\_intent} & \tool{text} : non vide, au plus \constante{gateway.server.MAX_TEXT}{2\,000} caractères,
+      le texte de l'opérateur mot pour mot & \tool{POST /intents} & l'identifiant de l'intention et son premier état ;
+      rien n'est appliqué \\
+    \tool{get\_kpis} & \tool{slice} : \tool{embb}, \tool{urllc}, \tool{be} ou rien (les trois) ; \tool{window\_s} :
+      dans $]0, \constante{gateway.server.MAX_WINDOW_S}{3\,600}]$~s, 10 par défaut & \tool{GET /kpis} & par tranche,
+      débit, part de PRB et latence : moyenne, 95\textsuperscript{e} centile et dernière valeur sur la fenêtre \\
+    \tool{get\_status} & \tool{intent\_id} : de la forme \tool{i0001}, ou rien & \tool{GET /intents/\{id\}}, ou
+      \tool{GET /status} & l'état, la raison, l'objectif et s'il est en vigueur ; sans identifiant, le calendrier des
+      objectifs, les intentions récentes, le backend, la politique servie, l'état du runner et le mode \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Le service de l'agent vérifie de nouveau ce qu'il reçoit : un texte de 1 à 2\,000 caractères, une tranche parmi les
+trois, une fenêtre entre 0 et 3\,600~s. Une intention inconnue répond par une erreur 404.
+
+\paragraph{L'objectif.} \tool{RLObjective} (\tool{verifier/objective.py}) est le seul objet que l'agent propose et
+que le vérificateur juge (Tab.~\ref{tab:objectif}). Il est figé : un objectif vérifié ne peut plus être modifié, et
+tout changement construit un nouvel objet, vérifié à son tour. Un champ inconnu, une valeur infinie ou non numérique
+le rendent invalide.
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Les champs de l'objectif.}
+  \label{tab:objectif}
+  \begin{tabularx}{\linewidth}{@{}P{2.6cm}P{3.6cm}L@{}}
+    \toprule
+    Champ & Type & Contrainte \\
+    \midrule
+    \tool{weights} & un nombre par tranche & chacun entre 0 et 1, de somme 1 ; par défaut
+      \constante{verifier.objective.DEFAULT_OBJECTIVE.weights.embb}{0,4} /
+      \constante{verifier.objective.DEFAULT_OBJECTIVE.weights.urllc}{0,3} /
+      \constante{verifier.objective.DEFAULT_OBJECTIVE.weights.be}{0,3} \\
+    \tool{min\_thr\_mbps} & un débit par tranche, en Mb/s & positif ou nul ; 0 par défaut, sans cible \\
+    \tool{max\_latency\_ms} & un nombre ou \emph{null} & strictement positif ; la borne d'URLLC \\
+    \tool{valid\_from} & horloge du backend, en s & positif ou nul \\
+    \tool{valid\_until} & horloge du backend, en s, ou \emph{null} & après \tool{valid\_from} ; le vérificateur
+      refuse une fenêtre sans fin \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Les états d'une intention.} Une intention peut prendre huit états (\tool{store/intents.py}). Chaque
+changement inscrit son heure dans la ligne de l'intention, et l'agent et la console inscrivent aussi leurs décisions
+au journal (Tab.~\ref{tab:etats-intention}). Les règles de passage sont dans \tool{agent/intents.py}.
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Les états d'une intention.}
+  \label{tab:etats-intention}
+  \begin{tabularx}{\linewidth}{@{}P{4.1cm}L@{}}
+    \toprule
+    État & Sens \\
+    \midrule
+    \tool{received} & le texte est enregistré, pas encore analysé \\
+    \tool{processing} & l'exécutant de l'agent l'a pris : la boucle LangGraph tourne \\
+    \tool{interpreted} & analysé en un objectif accepté par le vérificateur, pas encore appliqué ni soumis à la
+      console \\
+    \tool{rejected} & refusé par l'analyse, le vérificateur ou l'opérateur ; la raison dit lequel et pourquoi \\
+    \tool{awaiting\_confirmation} & accepté par le vérificateur, en attente de la console (mode démonstration) \\
+    \tool{applied} & écrit dans le calendrier \tool{a1\_policy} \\
+    \tool{expired} & personne ne l'a confirmé avant l'échéance \\
+    \tool{cancelled} & appliqué, puis retiré par l'opérateur depuis la console, ou remplacé par sa révision \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{La base partagée.} Les processus partagent une base SQLite, \tool{var/ric.db} (\tool{store/db.py}), en
+mode WAL pour que les lectures n'attendent pas les écritures. Le runner l'ouvre sans délai d'attente : une base
+occupée est pour lui une erreur qu'il traite, jamais une attente (invariant~5). Le Tab.~\ref{tab:tables-base} donne
+chaque table, qui l'écrit et qui la lit.
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}P{2.4cm}LP{2.5cm}P{2.9cm}@{}}
+  \caption{Les tables de \tool{var/ric.db}.}\label{tab:tables-base} \\
+  \toprule
+  Table & Contenu & Écrite par & Lue par \\
+  \midrule
+  \endfirsthead
+  \toprule
+  Table & Contenu & Écrite par & Lue par \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endlastfoot
+  \tool{kpi} & une ligne par tranche et par pas : débit, part de PRB allouée et utilisée, nombre d'UE, latence, charge
+    offerte, demande mesurée au PDCP (plateforme), file, et la ligne \tool{a1\_policy} en vigueur & le runner & l'agent (\tool{get\_kpis}, bilan),
+    l'exportateur Prometheus, les évaluations \\
+  \tool{backend\_info} & une ligne : la cellule, la source, le nombre de PRB, la capacité, la latence à vide d'URLLC,
+    la politique servie & le runner, au démarrage & l'agent, l'exportateur \\
+  \tool{runner\_state} & une ligne : \tool{normal}, \tool{safe} (avec la raison : KPI périmés, actionneur muet,
+    erreur) ou \tool{fallback} (la formule exécute) & le runner & l'agent (\tool{get\_status}), l'exportateur \\
+  \tool{a1\_schedule} & un calendrier par écriture, avec sa raison (« apply i0003 », « cancel i0002 ») ; le plus récent
+    est en vigueur & \tool{agent/apply.py}, appelé par l'agent ou par la console & le runner, le service
+    (\tool{get\_status}), la console \\
+  \tool{a1\_policy} & les segments de chaque calendrier, en ajout seul : l'objectif fusionné, les intentions qui le
+    composent, la décision du vérificateur, qui a confirmé, la fenêtre & \tool{agent/apply.py} & le runner (le segment en vigueur),
+    le service (\tool{get\_status}), la console, l'exportateur \\
+  \tool{intents} & une ligne par intention : le texte mot pour mot, l'état, l'analyse, l'objectif proposé, la
+    décision du vérificateur, la raison, l'heure de chaque état & le service et l'exécutant de l'agent, la console &
+    le service (\tool{get\_status}), la console, l'exportateur \\
+  \tool{kpm\_latest} & plateforme seulement : les dernières valeurs KPM par tranche & la xApp KPM & le backend
+    FlexRIC \\
+  \tool{traffic\_target} & plateforme seulement : le débit iperf3 envoyé à chaque tranche, que le gNB ne mesure pas &
+    le script de trafic & le backend FlexRIC, les évaluations \\
+\end{xltabular}
+}
+
+C'est la paire \tool{a1\_schedule} / \tool{a1\_policy} qui émule le canal A1 : FlexRIC est un Near-RT RIC, et la pile
+n'a ni Non-RT RIC ni interface A1. Seul le code d'application de l'agent (\tool{agent/apply.py}) y écrit, et seulement un objectif
+accepté par le vérificateur et confirmé, le retrait d'une intention, ou, pour la seule référence LLM seul, une
+répartition acceptée par \tool{verify\_shares} ; le runner la lit et, seul, règle la
+répartition.
+
+\paragraph{Le journal des événements.} Chaque processus ajoute une ligne JSON à \tool{var/events.jsonl}
+(\tool{store/events.py}) : l'heure réelle, l'heure du backend, la source (\tool{runner}, \tool{agent},
+\tool{verifier}, \tool{console} ou \tool{gateway}), le nom de l'événement, l'intention concernée et ses données. Une
+ligne est écrite d'un seul coup, si bien que les lignes de processus différents ne se mêlent pas. Le journal n'est
+jamais modifié, seulement complété : les mesures de l'interface de M08b en sont tirées. La passerelle y inscrit un
+\tool{tool\_call} par appel ; l'agent ses étapes, ses vérifications et ses écritures de calendrier ; le runner ses
+changements de politique et ses entrées et sorties de l'état sûr ou du repli.
+
+\paragraph{La console.} La console de confirmation est un programme séparé, en ligne de commande, que Hermes ne peut
+pas atteindre (\tool{console/\_\_main\_\_.py}). Elle a quatre commandes : \tool{list} montre les intentions en
+attente avec le temps qui leur reste, les intentions appliquées et le calendrier en vigueur ; \tool{confirm} et
+\tool{refuse} tranchent une intention en attente ; \tool{cancel} retire une intention appliquée. Elle passe par le même
+code d'application que l'agent. Une confirmation arrivée après l'échéance n'applique rien : l'intention passe à
+\tool{expired}, et la tentative est inscrite au journal.

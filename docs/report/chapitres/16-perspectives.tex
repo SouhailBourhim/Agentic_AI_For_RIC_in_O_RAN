@@ -1,0 +1,47 @@
+% §16 Perspectives (plan : « 16. »). Sources : docs/PERSPECTIVES.md (P-1 à P-3), THREAT_MODEL.md (R6, R8, R10, R11),
+% notes M10d, M13b, M18 ; CLAIMS C20, C35.
+\section{Perspectives}\label{ch:16-perspectives}
+
+Chaque piste ci-dessous répond à une question laissée ouverte par un résultat ou par la réunion d'encadrement.
+Aucune des pistes de recherche n'est commencée ; les contributions à OAI, elles, sont soumises ou prêtes.
+
+\paragraph{Reposer la question de l'exécutant avec v18.} Sur le banc de développement, v18 tient F3 à peu près comme
+la formule (section~\ref{sec:disc-formule}), alors que v7 y perdait 0,3. C'est la première question à reposer, comme
+une étude nouvelle : v18 face à \tool{formula\_est}, avec une règle écrite d'avance, sur un jeu frais de la cellule
+calibrée, puis sur la cellule au canal variable et sur la plateforme.
+
+\paragraph{Le RAN et la radio.} Trois pistes, discutées après la réunion d'encadrement du 17~novembre 2026, sont
+décrites dans \tool{docs/PERSPECTIVES.md}.
+\begin{itemize}
+  \item \emph{OCUDU comme RAN} (P-1). L'encadrement a suggéré srsRAN, dont le code est maintenu, d'après les sources
+    consultées, sous le nom d'OCUDU. Le gain principal serait un contrôle E2 standard (E2SM-RC) à la place du
+    correctif du gNB que ce projet maintient. Tout ce qui est au-dessus de l'interface de backend resterait tel quel.
+  \item \emph{Une vraie radio avec un USRP} (P-2). Le simulateur RF d'OAI a un canal idéal. Une radio réelle
+    demanderait de fixer d'abord le modèle d'USRP, les UE et leurs cartes SIM, et une machine Linux native.
+  \item \emph{Des canaux réalistes avec Sionna} (P-3), dans le simulateur. Des canaux 3GPP tirés d'une bibliothèque
+    répandue répondraient mieux que le modèle de ce projet à la question du réalisme. Ils diraient aussi si « la
+    formule suffit » survit à un meilleur canal, mais seulement par un nouveau test pré-enregistré, pas en renotant
+    C19.
+\end{itemize}
+
+\paragraph{L'interface.} Les garde-fous vérifient des noms et des mots (R11). La suite naturelle est une analyse
+contrainte par une grammaire limitée à ce que l'objectif peut porter, et une confirmation qui redit à l'opérateur ce
+qui a été gardé et ce qui a été laissé. Les listes de mots fermées des garde-fous gagneraient à être remplacées par le
+vocabulaire propre d'un opérateur. Deux jeux manquent encore : des intentions écrites par des opérateurs, et des
+demandes dangereuses écrites par une équipe qui ne connaît pas le code.
+
+\paragraph{Les LLM spécialisés en télécoms.} Le premier essai de M18 ne portait que sur l'étape d'analyse, en anglais,
+avec une seule quantification, et n'a pas montré de gain (C35). Restent l'étape de planification, d'autres modèles, et
+le français. Les jeux de M17 et M18 sont consommés : il faudra un jeu neuf.
+
+\paragraph{La sûreté après M13b.} Le trou de R10 demande d'abord une réponse dans la radio, pas seulement dans le vérificateur : limiter
+URLLC à son débit garanti dans le gNB (GBR/MBR), pour qu'une borne de latence ne s'applique qu'au trafic conforme, ce
+que la MAC d'OAI ne fait pas dans cette configuration ; et compter, dans l'arithmétique du vérificateur, la marge que
+l'exécutant prend pour une tranche sous borne. Le moniteur devrait être joué sur d'autres scénarios de la plateforme,
+avec une réponse prévue quand ni la politique ni la formule ne tiennent la cible, un avis à l'opérateur par exemple
+(R6). Un superviseur relancerait le runner s'il mourait entre deux pas (R8).
+
+\paragraph{Les contributions à OAI.} Le correctif des compteurs KPM par UE (\#1124) attend sa revue (\resultat{C20}{2,5~\%}
+d'écart médian avec iperf3 une fois corrigé). Le second correctif, le report du reste d'une période à la suivante dans
+le volume PDCP (M10d), est prêt ; il s'appuie sur la table de \#1124 et sera proposé une fois celle-ci relue
+(annexe~\ref{ann:oai}).

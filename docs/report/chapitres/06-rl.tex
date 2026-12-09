@@ -1,0 +1,249 @@
+% §6 L'exécutant RL (plan : « 6. L'exécutant RL »). Sources : rl/train.py (HYPERPARAMETERS, ValidationCheckpoint),
+% rl/algos.py, rl/m09.py, rl/sweep.py, rl/relabel.py, rl/goal_test.py, rl/policy.py, sim/cell.py, mlops/registry.py ;
+% valeurs par défaut de stable-baselines3 et sb3-contrib 2.9.2 (lues dans les paquets installés) ; notes M02, M02c,
+% M04a, M09c, M09h, M14, M16 ; DECISIONS 2026-11-01 (filtre). Les résultats passent par \resultat (C10, C17, C30).
+\section{L'exécutant RL}\label{ch:06-rl}
+
+L'exécutant RL est la politique qui, chaque seconde, transforme une observation (KPI récents et objectif en vigueur,
+section~\ref{sec:pdmo}) en une répartition des PRB. Ce chapitre décrit comment elle est apprise, ce qui la rend
+capable de suivre un objectif nouveau, comment sa sortie devient des quotas de PRB, et par quelles règles une politique
+entraînée devient la politique servie.
+
+\subsection{Les apprenants}\label{sec:apprenants}
+
+Tous les apprenants essayés sont des méthodes acteur-critique : un acteur $\pi_\phi$ propose l'action, un critique
+$Q_\theta$ estime le rendement attendu ; dans les méthodes hors politique, l'acteur suit le gradient du critique,
+et PPO ne s'en sert que pour estimer l'avantage. Ils diffèrent surtout par la
+\emph{cible} $y$ vers laquelle le critique est tiré à chaque transition $(s, a, r, s')$.
+
+\paragraph{TD3} \cite{fujimoto2018td3}, l'apprenant de v7. Deux critiques, et la cible prend le minimum des deux
+critiques cibles $Q_{\theta'_1}, Q_{\theta'_2}$, évalués en une action cible bruitée :
+\begin{equation}
+  y = r + \gamma \min_{i=1,2} Q_{\theta'_i}\bigl(s', \pi_{\phi'}(s') + \epsilon\bigr), \qquad
+  \epsilon \sim \mathrm{clip}\bigl(\mathcal{N}(0, 0{,}2^2), -0{,}5, 0{,}5\bigr).
+\end{equation}
+Le minimum combat la surestimation de DDPG ; le bruit sur l'action cible lisse la valeur autour d'elle ; l'acteur n'est
+mis à jour qu'un pas de critique sur deux. Ce sont les valeurs par défaut de Stable-Baselines3, gardées telles quelles.
+L'exploration ajoute un bruit gaussien à l'action.
+
+\paragraph{SAC} \cite{haarnoja2018sac}. L'acteur est stochastique et l'objectif ajoute un bonus d'entropie, si bien que
+l'agent explore de lui-même, sans bruit ajouté :
+\begin{equation}
+  y = r + \gamma \Bigl(\min_{i=1,2} Q_{\theta'_i}(s', a') - \alpha_H \log \pi_\phi(a' \mid s')\Bigr), \qquad
+  a' \sim \pi_\phi(\cdot \mid s'),
+\end{equation}
+où le coefficient d'entropie $\alpha_H$ s'ajuste automatiquement vers une entropie cible.
+
+\paragraph{TQC} \cite{kuznetsov2020tqc}, l'apprenant de v18. C'est SAC dont chaque critique prédit, au lieu d'une
+moyenne, une distribution du rendement sous forme de 25 quantiles. Avec 2 critiques, la cible réunit leurs
+50 atomes en $(s', a')$, les trie, $z_{(1)} \le \dots \le z_{(50)}$, retire les 4 plus hauts de l'ensemble
+(2 par critique, le paramètre de sb3-contrib), et garde les 46 autres :
+\begin{equation}
+  y_j = r + \gamma \bigl(z_{(j)}(s', a') - \alpha_H \log \pi_\phi(a' \mid s')\bigr), \qquad j = 1, \dots, 46.
+\end{equation}
+Le nombre d'atomes retirés règle la surestimation plus finement que le minimum de deux critiques. Les nombres sont
+ceux de sb3-contrib par défaut.
+
+\paragraph{CrossQ et PPO}, comparés en M14 seulement. CrossQ \cite{bhatt2024crossq} est un SAC sans réseau cible : une
+normalisation par lots, calculée sur $(s, a)$ et $(s', a')$ ensemble, garde le critique stable. PPO
+\cite{schulman2017ppo} apprend sur politique : il utilise un lot de ses propres pas puis le jette, ce qui interdit le
+réétiquetage de la section~\ref{sec:conditionnement} ; il reçoit en compensation cinq fois plus de pas
+(\constante{rl.algos.PPO_TIMESTEPS}{2\,000\,000} contre \constante{rl.algos.OFF_POLICY_TIMESTEPS}{400\,000}).
+
+\subsection{Les hyperparamètres}\label{sec:hyperparametres}
+
+Les apprenants hors politique partagent les mêmes valeurs (Tab.~\ref{tab:hyper}) ; une configuration ne dit que ce
+qu'elle change. Les valeurs ont été fixées en M02, avant les premiers résultats, et changées ensuite seulement par
+une recette écrite d'avance (section~\ref{sec:recettes}).
+
+\begin{table}[htbp]
+  \centering\small
+  \caption{Les hyperparamètres partagés (\tool{rl/train.py}), et ce que v7 et v18 en font.}
+  \label{tab:hyper}
+  \begin{tabularx}{\linewidth}{@{}P{4.3cm}P{3.3cm}L@{}}
+    \toprule
+    Paramètre & Valeur & Raison \\
+    \midrule
+    facteur d'actualisation $\gamma$ & \constante{rl.train.HYPERPARAMETERS[gamma]}{0,95} (v7),
+      \constante{rl.m09.V9_GAMMA}{0,98} (v18)
+      & un horizon d'environ 20~pas suffit quand l'effet d'une répartition se voit en quelques secondes ; la recette
+        v9 le porte à environ 50~pas, au-delà du retard du filtre, des KPI et du vidage des files \\
+    taux d'apprentissage & \constante{rl.train.HYPERPARAMETERS[learning_rate]}{0,001} ; 0,0003 pour SAC et TQC
+      & la valeur de TD3 ; M14 a retenu celle de la bibliothèque pour SAC et TQC \\
+    tampon de rejeu & \constante{rl.train.HYPERPARAMETERS[buffer_size]}{200\,000} transitions
+      & la moitié la plus récente d'une exécution ; valeur de M02, dont les exécutions faisaient 200\,000 pas \\
+    taille de lot & \constante{rl.train.HYPERPARAMETERS[batch_size]}{256} & \\
+    $\tau$ (suivi des réseaux cibles) & \constante{rl.train.HYPERPARAMETERS[tau]}{0,005} & valeur usuelle \\
+    pas aléatoires au départ & \constante{rl.train.HYPERPARAMETERS[learning_starts]}{5\,000}
+      & remplir le tampon avant d'apprendre \\
+    réseaux & deux couches de 256, acteur et critique & \\
+    bruit d'exploration (TD3) & $\sigma = \constante{rl.train.HYPERPARAMETERS[noise_sigma]}{0,1}$
+      & sur l'échelle $[-1, 1]$ de la bibliothèque, soit 0,05 en part de cellule ; SAC et TQC n'en ont pas \\
+    pas d'entraînement & \constante{rl.algos.OFF_POLICY_TIMESTEPS}{400\,000} & une exécution par graine \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Le conditionnement par l'objectif}\label{sec:conditionnement}
+
+L'objectif fait partie de l'observation : \constante{sim.env.OBJECTIVE_FEATURES}{7} valeurs (trois poids, trois débits
+minimaux, une borne de latence), à côté des KPI. À l'entraînement, chaque épisode tire un objectif au hasard dans le
+domaine d'entraînement (chaque cible jusqu'à
+\constante[100]{verifier.objective.TRAINED_MAX_TARGET_FRACTION}{40}~\% de la capacité, une borne de
+\constante{verifier.objective.TRAINED_LATENCY_BOUND_MS[0]}{5} à
+\constante{verifier.objective.TRAINED_LATENCY_BOUND_MS[1]}{50}~ms), celui que le contrôle~6 du
+vérificateur impose ensuite, et depuis M09c l'objectif change en cours d'épisode, en moyenne toutes les
+50~secondes, une fois sur deux pour revenir à l'objectif par défaut, comme quand une intention expire. La politique
+apprend ainsi une seule fonction $\pi(s, g)$ pour toute une famille d'objectifs $g$, au lieu d'une politique par
+objectif \cite{schaul2015uvfa}. C'est la condition du design : le LLM peut fixer un objectif que la politique n'a jamais
+vu tel quel, sans réentraînement, tant qu'il reste dans le domaine d'entraînement, et c'est le vérificateur qui garantit
+qu'il y reste (section~\ref{sec:verification}).
+
+Tirer l'objectif au hasard ne suffit pas. Dans la plupart des secondes, la cellule n'est pas encombrée, et presque
+toute répartition satisfait presque tout objectif ; peu de transitions disent ce que chaque objectif demande. Le
+réétiquetage (M02b) multiplie ces transitions (Fig.~\ref{fig:reetiquetage}). L'objectif ne change ni le trafic, ni les
+files, ni le débit : il ne change que la note du pas. Une transition stockée $(s, a, s')$ reste donc vraie sous tout
+autre objectif, pourvu que la partie « objectif » de $s$ et $s'$ et la récompense soient remplacées ensemble. Le tampon
+\tool{RelabelReplayBuffer} stocke les KPI bruts de chaque pas, et à chaque lot tiré, il donne à
+\constante[100]{rl.sweep.M09C_COMMON[relabel]}{80}~\% des transitions un autre objectif tiré au hasard et recalcule leur
+récompense avec la fonction même de l'environnement. Chaque état encombré enseigne alors ce que veulent de nombreux
+objectifs. C'est l'idée de HER \cite{andrychowicz2017her}, appliquée à des objectifs plutôt qu'à des états-buts. Sans
+réétiquetage, la recette de M02b ne passait le test d'objectif que sur une graine sur trois.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{fig-reetiquetage}
+  \caption{L'entraînement conditionné par l'objectif. Un objectif est tiré à chaque épisode ; à chaque lot, 80~\% des
+    transitions reçoivent un autre objectif, et leur récompense est recalculée à partir des KPI bruts stockés.}
+  \label{fig:reetiquetage}
+\end{figure}
+
+\subsection{Le lissage et le plancher}\label{sec:lissage}
+
+La sortie de l'acteur passe par trois étapes avant d'atteindre la radio (Fig.~\ref{fig:action}). Elle est normalisée,
+$x_t = a_t / \sum_s a_{t,s}$, puis lissée par un filtre exponentiel,
+\begin{equation}
+  \mathrm{split}_t = \alpha\, x_t + (1 - \alpha)\, \mathrm{split}_{t-1},
+\end{equation}
+puis le plancher de \constante[100]{verifier.objective.MIN_SLICE_SHARE}{5}~\% par tranche est imposé : une tranche sous
+le plancher y est relevée, et les PRB nécessaires sont pris aux autres en proportion de leur marge. Le même filtre
+(\tool{sim.cell.smooth\_split}) est appliqué pendant l'entraînement, dans l'environnement, et en service ; depuis
+M09c, avec la même valeur de $\alpha$, si bien que la politique apprend avec le retard d'actionneur qu'elle aura.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{fig-action}
+  \caption{De la sortie de l'acteur aux quotas sur 106~PRB : normaliser, lisser, imposer le plancher. La répartition
+    dessinée est un exemple.}
+  \label{fig:action}
+\end{figure}
+
+La raison du filtre : les politiques de M02 déplaçaient 13 à 17~\% des PRB de la cellule à chaque seconde, sans que la
+récompense y gagne. À $\alpha = \constante{rl.policy.SMOOTHING_ALPHA}{0,25}$, le filtre ramène ce mouvement à environ
+2~\%, sans perte de récompense. Sur la plateforme, les KPI en retard faisaient encore osciller la répartition, et le
+runner sert la politique à $\alpha = \constante{rl.runner.SERVED_SMOOTHING_ALPHA}{0,10}$. v7 a été entraîné à 0,25 et
+servi à 0,10 ; les recettes de M09c et M09h, donc v18, sont entraînées avec le filtre de service ; celles de M10c′ et
+de M14, sur la cellule au canal variable, à 0,25, car le filtre à 0,10 réagit plus lentement que le canal d'un UE à
+30~km/h.
+
+Le prix est le temps de réponse. Après un saut de la sortie, l'écart restant est multiplié par $1 - \alpha$ à chaque
+seconde : à 0,10, il faut 22~s pour couvrir 90~\% du saut ($0{,}9^{22} \approx 0{,}1$), contre 9~s à 0,25 et une
+seconde sans filtre (Fig.~\ref{fig:lissage}). Un lissage plus fort réduit l'oscillation, mais retarde la réponse à un
+nouvel objectif.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{plot-lissage}
+  \caption{La part URLLC appliquée quand la sortie de l'acteur saute à $t = 1$~s, aux trois valeurs de $\alpha$ du
+    projet. Le point marque 90~\% du saut. Calculé avec \tool{sim.cell.smooth\_split} (\tool{eval/plot\_report.py}).}
+  \label{fig:lissage}
+\end{figure}
+
+\subsection{Le test d'objectif}\label{sec:test-objectif}
+
+Une politique conditionnée doit agir \emph{différemment} selon l'objectif qu'on lui donne, et dans le bon sens. Le
+test d'objectif de M02b le mesure directement. Pour un scénario et deux objectifs $A \ne B$, l'\emph{avantage} de la
+politique est la différence de récompense, notée selon~$A$, entre la politique à qui l'on dit $A$ et la même à qui
+l'on dit $B$ ; l'avantage de l'oracle se définit de même. Un cas est \emph{matériel} quand l'avantage de l'oracle
+atteint \constante{rl.goal_test.MATERIAL_THRESHOLD}{0,02} par pas : les deux objectifs demandent vraiment des actions
+différentes. Sur les cas matériels, trois critères, tous fixés avant le premier entraînement de M02b :
+\begin{itemize}
+  \item \textbf{T1a} : l'avantage de la politique est positif dans au moins
+    \constante[100]{rl.goal_test.T1A_MIN_SHARE}{90}~\% des cas, c'est-à-dire qu'elle va dans le bon sens ;
+  \item \textbf{T1b} : elle capture en moyenne au moins \constante[100]{rl.goal_test.T1B_MIN_CAPTURED}{50}~\% de
+    l'avantage de l'oracle ;
+  \item \textbf{T2} : sa récompense moyenne dépasse celle de la répartition égale.
+\end{itemize}
+Un contrôleur qui ignore l'objectif a un avantage nul partout et échoue par construction. Une recette ne passe que si
+\emph{toutes} ses graines de confirmation passent. Pendant l'entraînement, le point de contrôle gardé est fixé par une
+règle écrite d'avance : parmi ceux qui battent la répartition égale (T2), et, depuis M09h, qui passent T1a, celui de
+meilleure T1b, puis de meilleure récompense. Les points de contrôle sont jugés sur un jeu de validation, et le test
+réservé ne sert qu'une fois par recette, sur les graines de confirmation (M04a a rejoué celui de M02b avec le
+plancher, seconde utilisation que sa note signale). Quand un jeu de test a servi, la recette suivante en reçoit un
+nouveau, construit de la même façon sur d'autres graines : \tool{m09\_test} (M09c), \tool{m10\_test} (M09h, sur la
+cellule calibrée malgré son nom), \tool{m16\_test} (M16) ; la cellule au canal variable a les siens
+(\tool{m10c\_test}).
+
+M02 avait d'abord utilisé un autre critère, un écart de part URLLC entre deux objectifs, qui pouvait faire échouer une
+politique parfaite selon la façon dont elle départage des ex aequo ; il a échoué, il est gardé dans la note, et le test
+ci-dessus l'a remplacé avant les entraînements de M02b. Avec le nouveau test, les cinq graines de
+confirmation de M02b passent : \resultat{C10}{5 graines sur 5}.
+
+\subsection{Les recettes}\label{sec:recettes}
+
+Une \emph{recette} fixe tout ce qui entoure l'apprenant : la cellule, la récompense, l'observation, le bruit, $\gamma$,
+le filtre. L'annexe~\ref{ann:apprentissage} en donne le tableau complet ; voici la lignée qui mène aux deux champions.
+\begin{itemize}
+  \item \textbf{M02, M02b.} DDPG puis TD3 ; M02b ajoute le réétiquetage, une meilleure couverture des charges, le
+    filtre dans la boucle d'entraînement et le nouveau test d'objectif. Ses cinq graines de confirmation deviennent les
+    versions 2 à 6 du registre, et la version 3 devient champion.
+  \item \textbf{M04a, v7.} La même recette, avec la récompense v1, réentraînée avec le plancher de 5~\% ; toutes les
+    graines passent le test réservé, et v7 (TD3) devient le champion.
+  \item \textbf{M09c, v8.} La cellule calibrée, les KPI en retard, le filtre de service dans la boucle, des objectifs
+    qui changent en cours d'épisode, l'historique de charge (25 entrées). Une graine sur cinq n'a jamais appris :
+    son acteur s'est effondré sur une sortie presque constante. La recette échoue (C17).
+  \item \textbf{M09h, v9.} Quatre changements testés par ablation (la recette complète, puis une version
+    sans chacun) : un coût de changement dans la récompense, un bruit
+    d'exploration corrélé dans le temps (Ornstein-Uhlenbeck), la répartition appliquée au pas précédent dans
+    l'observation (28 entrées), $\gamma = 0{,}98$. Le tour de développement retient \tool{v9\_noswitch}, sans le coût de
+    changement. Au test réservé, une graine sur cinq s'arrête à \resultat{C17}{0,857} en T1a, sous 0,90 : la recette
+    échoue de nouveau, et v7 reste champion. M09h ajoute aussi un indicateur d'acteur effondré : la dispersion
+    des actions de l'acteur sur les 1000 derniers états du tampon ; sous \constante{rl.train.COLLAPSE_SPREAD}{0,01},
+    la graine est signalée. Elle n'est pas relancée, ce qui serait une sélection déguisée.
+  \item \textbf{M16, v18.} SAC et TQC sur la recette \tool{v9\_noswitch}, cinq graines neuves chacun, test réservé
+    neuf \tool{m16\_test}. TQC passe sur toutes ses graines, SAC échoue sur trois (C30). Le point de contrôle retenu
+    de TQC devient v18.
+\end{itemize}
+M10c′ et M14 ont entraîné des politiques sur la cellule au canal variable (34 entrées, avec l'efficacité mesurée) ;
+elles ont servi aux comparaisons du chapitre~\ref{ch:11-simulation}, pas à la production.
+
+\subsection{La porte de promotion}\label{sec:porte}
+
+Chaque politique entraînée qu'on envisage devient une \emph{version} numérotée du modèle \tool{slice-policy} dans le
+registre MLflow. La politique servie est celle que désigne l'alias \tool{champion}. Promouvoir, c'est déplacer cet
+alias ; revenir en arrière, c'est le ramener sur la version précédente enregistrée. Rien n'est copié ni réentraîné.
+
+La porte est du Python déterministe, comme le vérificateur. Elle ne déplace l'alias vers une version que si
+(Fig.~\ref{fig:porte}) :
+\begin{enumerate}[start=0]
+  \item la version a été entraînée avec les règles d'actionneur déployées, le plancher de 5~\% compris ;
+  \item son test d'objectif réservé a été réussi ;
+  \item sa recette a réussi ce test sur toutes ses graines de confirmation ;
+  \item c'est la version que choisit la règle de déploiement, fixée en M02b avant tout résultat : la meilleure T1b de
+    validation, puis la meilleure récompense ;
+  \item son test réservé est celui de la cellule calibrée ;
+  \item sur le banc de développement, LLM + RL avec elle bat le champion : une moyenne d'intentions tenues plus haute,
+    et aucune famille de scénarios plus basse de plus de 0,02.
+\end{enumerate}
+Les preuves sont lues dans les exécutions MLflow, jamais saisies à la main ; une version qui échoue à un contrôle reçoit
+la raison du refus. En M16, v18 a passé les six contrôles : sur le banc de développement, LLM + RL tient
+\resultat{C30}{0,887} des intentions avec v18 contre \resultat{C30}{0,791} avec v7, sans famille plus basse. La version 7 reste enregistrée et peut être rétablie par le retour arrière. Sur la vraie cellule, v18 fait
+aussi bien que v7, sans plus (chapitre~\ref{ch:12-cellule}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{fig-porte}
+  \caption{La porte de promotion : six contrôles déterministes, de l'entraînement avec le plancher (0) au banc de
+    développement (5). Le champion est un alias ; le retour arrière le ramène à la version précédente.}
+  \label{fig:porte}
+\end{figure}

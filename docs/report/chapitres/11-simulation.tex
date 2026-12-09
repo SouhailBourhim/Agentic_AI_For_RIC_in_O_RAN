@@ -1,0 +1,149 @@
+% §11 Résultats : le contrôle en simulation (plan : « 11. »). Sources : notes M09b, M09c, M09d, M09g, M09h, M10b,
+% M10c′, M14, M16 ; CLAIMS C5, C11-C15, C17-C19, C29, C30, C36 (par \resultat) ; figures de docs/learn/img
+% (M09d-hypotheses, M10c-h1, M14-dev, M16-champion).
+\section{Résultats : le contrôle en simulation}\label{ch:11-simulation}
+
+Ce chapitre répond à la question de la proposition : la politique RL, guidée par l'objectif que le LLM tire du texte,
+sert-elle mieux l'opérateur que les autres contrôleurs ? La réponse est en trois temps. Le test pré-enregistré de M09d
+montre que la chaîne fonctionne, mais que la formule écrite à la main fait mieux que le RL. Les études suivantes
+ont cherché si ce résultat venait de la cellule, de l'apprenant ou de la recette : chaque fois que le RL a été comparé
+à la formule, la formule l'a emporté (M14 sur le développement seulement ; v18 n'y a pas été comparé). Le RL ne devient
+champion qu'entre politiques apprises, avec TQC.
+
+\subsection{Le test pré-enregistré}\label{sec:res-m09d}
+
+Les hypothèses P1 à P6 ont été gelées dans \tool{DECISIONS.md} avec la statistique, les règles de réussite et les
+valeurs attendues d'après le développement. Les 200 instances de test des familles F1 à F5 ont ensuite été jouées avec
+six contrôleurs, puis notées une seule fois, avec la politique v7 telle qu'elle était servie
+(Fig.~\ref{fig:m09d}). Chaque hypothèse compare LLM + RL à un autre contrôleur, sur la famille qui pose la question :
+\begin{itemize}
+  \item \textbf{P1}, F1 contre le statique, quand les charges varient : \resultat{C11}{+0,537} (intervalle
+    \resultat{C11}{+0,490 à +0,585}), \emph{réussi} ;
+  \item \textbf{P2}, F2 contre le RL seul, sur un objectif nouveau : \resultat{C12}{+0,279} (intervalle
+    \resultat{C12}{+0,189 à +0,368}), \emph{réussi} ;
+  \item \textbf{P3}, F3 contre le LLM seul (version~2), sur des changements rapides : la tenue fait
+    \resultat{C13}{−0,089} (intervalle \resultat{C13}{−0,164 à −0,014}), \emph{échoué}, bien que LLM + RL atteigne
+    la cible \resultat{C13}{9,1~s} plus tôt ;
+  \item \textbf{P4}, F3 contre LLM + formule, en non-infériorité : \resultat{C14}{−0,307} (intervalle
+    \resultat{C14}{−0,340 à −0,277}), \emph{échoué} : la formule est meilleure ;
+  \item \textbf{P5}, F5 contre le statique, en non-infériorité sur le cas facile : \resultat{C15}{−0,013}
+    (intervalle \resultat{C15}{−0,028 à −0,003}), \emph{réussi} ;
+  \item \textbf{P6}, le vérificateur : les objectifs acceptés étaient tous faisables (\resultat{C5}{255 sur 255}),
+    et \resultat{C5}{0,962} des objectifs faisables ont été acceptés.
+\end{itemize}
+Chaque verdict est celui que le développement laissait attendre, et chaque estimation de tenue est à moins de 0,04 de
+sa valeur de développement. Sur les 265 intentions, LLM + RL tient 0,780 des secondes demandées, le LLM seul 0,819, et
+LLM + formule 0,929. En une phrase : la chaîne LLM, objectif, vérificateur, exécutant fonctionne et reste sûre, mais
+sur cette cellule simulée ce n'est pas la politique RL qui la fait fonctionner.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{M09d-hypotheses}
+  \caption{M09d sur les graines de test, politique v7 : différence appariée moyenne, LLM + RL moins l'autre
+    contrôleur, en points de tenue ; trait épais, intervalle à 95~\% (qui décide) ; trait fin, à 99~\%. Le
+    pointillé marque 0, le tireté la marge de $-5$ points de P4 et P5. À droite, le temps de réaction de P3b.}
+  \label{fig:m09d}
+\end{figure}
+
+\subsection{Pourquoi la formule gagne}\label{sec:pourquoi-formule}
+
+Le banc de développement de M09b montrait déjà où v7 perdait, famille par famille.
+\begin{itemize}
+  \item \emph{F3, les changements rapides} (0,60 contre 0,92 pour la formule). La formule dimensionne URLLC sur sa
+    charge de crête des 30 dernières secondes : à chaque montée, la part est déjà là. La politique ne voit qu'un pas
+    de KPI, sans historique, avec deux pas de retard : elle ne peut que réagir, une fois la file formée, puis la
+    vider. Elle donne aussi moins à URLLC en moyenne.
+  \item \emph{F4a, le bord du vérificateur.} Sur un objectif fusionné, v7 sert trop une tranche : avant la borne,
+    30 à 35~Mb/s à eMBB pour une cible de 18 à 21 ; après, 0,43 à 0,53 de la cellule à URLLC quand 0,34 à 0,36
+    suffisaient. Best effort passe alors sous sa cible.
+  \item \emph{F2, un objectif nouveau} (0,94 contre 1,00 pour le statique et chaque contrôleur à LLM). 18 intentions
+    sur 40 sont sous 0,99 ; M09b y voyait une politique qui se stabilise juste sous la cible, ce que M09g a ensuite
+    démenti (ci-dessous).
+\end{itemize}
+
+M09g a testé trois explications avant tout nouvel entraînement, chacune avec une règle de lecture écrite d'avance. Le
+filtre de sortie de la politique (D1) explique une partie de l'écart : la formule placée derrière le même filtre perd
+environ un cinquième de son avance sur F3, pas plus. L'hypothèse d'une politique qui vise juste le bord de la cible
+(D2) est rejetée : sur F2, la médiane de LLM + RL est 16,8~Mb/s au-dessus de la cible, seules 1,6~\% des secondes
+sont juste en dessous, et quand le RL manque, il manque de beaucoup. Celle d'un acteur saturé (D3) échoue de peu : une graine
+est saturée, mais les acteurs sains le sont aussi sur 6 à 29~\% des observations. Seule la conclusion de D1, un coût de changement dans
+la récompense, est entrée dans la recette suivante ; l'ablation de M09h l'a ensuite retirée (\tool{v9\_noswitch}). Les recettes v8 et v9 n'ont pas été confirmées par le test réservé : en v8, une graine sur
+cinq n'a jamais appris ; en v9, une graine sur cinq n'atteint que \resultat{C17}{0,857} sur T1a
+(section~\ref{sec:recettes}). v7 est resté champion.
+
+\subsection{La cellule plus difficile}\label{sec:res-m10}
+
+Sur la cellule calibrée de M09, l'oracle tient presque tout : la cellule est peut-être trop facile pour que
+l'apprentissage serve. M10 a donc donné à chaque UE un canal radio variable (section~\ref{sec:canal}). Avant tout
+entraînement, M10b a vérifié que la comparaison aurait un sens : l'oracle devait tenir au moins 0,90 de la fenêtre sur
+\resultat{C18}{80~\%} des intentions au moins, pour que la cellule ne soit pas trop dure. Il n'y est arrivé que sur
+\resultat{C18}{57,8~\% puis 61,5~\%} des intentions, à la première révision de la cellule puis à la seule seconde
+permise. M10 s'est arrêté là, comme prévu. L'échec venait surtout de F4, dont les cibles remplissent la cellule : tout
+évanouissement les casse. M10b laisse deux constats. Estimer le débit par PRB de chaque tranche relève la formule
+d'environ 0,05. Toute l'avance restante de l'oracle vient de sa connaissance de l'avenir, pas de la mesure : connaître le vrai
+débit \emph{maintenant} ne vaut rien de plus qu'une estimation vieille de 2 à 3~s.
+
+M10c′ a posé la question pour laquelle M10 avait été construit, comme une étude nouvelle, pré-enregistrée à part et
+limitée à F1, F2, F3 et F5 : F4 a été écarté ouvertement après le résultat de M10b. Une politique entraînée sur cette
+cellule, avec l'efficacité mesurée de chaque tranche en entrée, a été comparée à \tool{formula\_est} sur 160 instances de test
+fraîches. Le verdict est « formule meilleure » : \resultat{C19}{−0,046} (intervalle \resultat{C19}{−0,072 à
+−0,022}), comme le développement le laissait attendre (\resultat{C19}{−0,060}) (Fig.~\ref{fig:m10c}). Le RL gagne là où
+la charge est stable, F2 (\resultat{C19}{+0,058}) et F5 (\resultat{C19}{+0,039}). Il perd F1
+(\resultat{C19}{−0,037}) et surtout F3 (\resultat{C19}{−0,250}), où il garde à URLLC environ 0,42 de la cellule quand
+la formule lui en donne 0,63.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{M10c-h1}
+  \caption{M10c′ sur la cellule à canal variable. (a) RL moins \tool{formula\_est} par famille, sur le test (points
+    pleins, qui décident) et sur le développement (cercles, la valeur attendue) ; la bande grise est la marge
+    d'équivalence de $\pm 0{,}05$. (b) La tenue de chaque exécutant sur le test, familles réunies.}
+  \label{fig:m10c}
+\end{figure}
+
+\subsection{D'autres apprenants}\label{sec:res-m14}
+
+TD3 n'avait été choisi que parce que la proposition nommait DDPG. M14 a vérifié que le verdict de M10c′ ne lui était
+pas propre : SAC, TQC, CrossQ et PPO ont été entraînés sur exactement la même recette, réglés sur la validation, puis
+confirmés sur cinq graines, et joués sur les 160 instances de développement de M10c′ (Fig.~\ref{fig:m14}). Face à
+TD3, SAC est « meilleur » de \resultat{C29}{+0,022} (intervalle \resultat{C29}{0,006 à 0,038}), un gain qui reste dans
+la marge d'équivalence ; TQC (\resultat{C29}{+0,016}) et CrossQ (\resultat{C29}{+0,007}) sont équivalents ; PPO est
+moins bon (\resultat{C29}{−0,079}). Le meilleur apprenant, SAC, perd encore face à \tool{formula\_est} :
+\resultat{C29}{−0,026} (intervalle \resultat{C29}{−0,043 à −0,009}), et \resultat{C29}{−0,163} sur F3. Aucun
+apprenant n'atteint la formule ; le verdict de M10c′ ne tient pas à TD3. Ce résultat porte sur le développement
+seulement.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{M14-dev}
+  \caption{M14 sur le développement de la cellule à canal variable. (a) Chaque apprenant moins TD3, par famille, avec
+    l'intervalle à 95~\% ; la bande grise est la marge d'équivalence. (b) La tenue de chaque exécutant, familles
+    réunies (points pleins) et sur F3 (cercles).}
+  \label{fig:m14}
+\end{figure}
+
+\subsection{Le nouveau champion}\label{sec:res-m16}
+
+M14 n'avait mis aucune politique en service. M16 a posé la question du service : SAC ou TQC peut-il remplacer v7 en passant la porte de
+promotion (section~\ref{sec:porte}) ? Les deux ont été entraînés sur la dernière recette compatible avec la porte, cinq
+graines fraîches chacun, et notés une seule fois sur un jeu réservé frais (Fig.~\ref{fig:m16}). TQC passe le test
+d'objectif sur \resultat{C30}{5 graines sur 5} (T1a de \resultat{C30}{0,908 à 0,949}, T1b de
+\resultat{C30}{0,737 à 0,825}) ; SAC sur \resultat{C30}{2} seulement. Sur le banc de développement, LLM + RL avec la
+politique TQC retenue a une tenue moyenne de \resultat{C30}{0,887} contre \resultat{C30}{0,791} avec v7, sans aucune
+famille en dessous de v7, et \resultat{C30}{0,918} contre \resultat{C30}{0,605} sur F3. La porte en a fait le
+champion v18. Rejoué avec les garde-fous et le bilan par règle de M18, ce banc ne change pas
+(section~\ref{sec:res-m18}).
+
+Deux limites accompagnent ce résultat. Le banc est celui sur lequel le champion a été choisi, pas un jeu frais. Et v18
+n'a jamais été comparé à la formule : le verdict « formule meilleure » de M10c′ n'a pas été retesté avec lui. Sur la
+plateforme, v18 fait aussi bien que v7, sans plus (panneau (d), chapitre~\ref{ch:12-cellule}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{M16-champion}
+  \caption{M16. (a) T1b de validation à chaque point de sauvegarde, cinq graines par apprenant. (b) Le test réservé
+    joué une fois : une graine passe si elle tombe dans la zone grise (T1a $\geq 0{,}90$ et T1b $\geq 0{,}50$).
+    (c) Le banc de développement, v18 face à v7, par famille. (d) La plateforme réelle, une paire par point
+    (chapitre~\ref{ch:12-cellule}).}
+  \label{fig:m16}
+\end{figure}

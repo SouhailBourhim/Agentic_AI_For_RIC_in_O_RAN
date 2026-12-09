@@ -71,7 +71,7 @@ COLLAPSE_SAMPLE = 1_000
 HYPERPARAMETERS = {
     "gamma": 0.95,  # ~20-step horizon: an allocation's effect shows within seconds
     "learning_rate": 1e-3,
-    "buffer_size": 200_000,  # holds the whole run
+    "buffer_size": 200_000,  # the whole run at M02's 200k steps; the latest half of today's 400k-step runs
     "batch_size": 256,
     "tau": 0.005,  # how fast the target networks follow the trained ones
     "learning_starts": 5_000,  # random actions first, to fill the replay buffer

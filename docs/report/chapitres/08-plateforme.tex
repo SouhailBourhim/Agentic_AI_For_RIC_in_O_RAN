@@ -1,0 +1,187 @@
+% §8 La plateforme réelle (plan : « 8. »). Sources : testbed/oai-cn5g/docker-compose.yaml,
+% testbed/rfsim-flexric/docker-compose.yml, testbed/gnb/ (kpm-per-ue.patch, slice-control.patch), xapps/kpm/,
+% xapps/kpm_monitor.py, xapps/slice_ctrl/, backends/flexric.py, eval/testbed_control.py, eval/m11b_testbed.py,
+% gateway/hermes/ ; notes M05b, M06, M07a, M07b, M08c, M08d, M10d ; docs/report/figures/external/README.md (figure
+% FlexRIC). Résultats par \resultat (C6, C20, C21, C24).
+\section{La plateforme réelle}\label{ch:08-plateforme}
+
+La plateforme fait tourner une vraie pile 5G sur le portable, avec la même chaîne de décision que le simulateur. Ce
+chapitre décrit la pile, la mesure par E2SM-KPM et le défaut d'OAI qu'il a fallu corriger, le contrôle des tranches
+ajouté au gNB, le backend qui met cette cellule derrière l'interface commune, et l'isolement réseau de Hermes.
+
+\subsection{La pile}\label{sec:pile}
+
+Tout vient des images Docker officielles, à deux exceptions près, le gNB et les xApps, construits par le projet
+(Fig.~\ref{fig:topologie}). Le cœur est OAI CN5G v2.2.1 (AMF, SMF, UPF, NRF, UDM, UDR, AUSF et sa base). Le gNB OAI
+v3.0.0 est monolithique, sans découpage CU/DU, et tourne en mode RF simulé : la radio est remplacée par des
+échantillons I/Q échangés en TCP avec trois nrUE OAI v3.0.0. Le RIC est FlexRIC v3.0.0. La porteuse a la numérologie
+$\mu = 1$ et \constante{backends.flexric.N_PRB}{106}~PRB, en TDD : sur dix créneaux, sept descendants, un mixte et deux
+montants. Chaque UE porte une tranche, identifiée par son S-NSSAI : eMBB (1, 000001), URLLC (2, 000001) et best
+effort (1, 000002). Le trafic est de l'UDP envoyé par iperf3 depuis le réseau de données vers chaque UE, à un débit
+que le scénario fixe seconde par seconde. Tous les conteneurs partagent un réseau Docker ; le module noyau SCTP de
+WSL2 porte E2 et N2. L'annexe~\ref{ann:plateforme} donne la configuration complète.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{M06-topology}
+  \caption{La plateforme : les conteneurs, leurs adresses et les interfaces (Uu en RF simulé, N2, N3, N4, N6, E2 et
+    E42). État de M06 : depuis M07b, le gNB est l'image corrigée du projet, avec l'ordonnanceur par tranche de la
+    section~\ref{sec:controle-tranches}, qui applique le PF d'OAI dans la plage de chaque tranche.}
+  \label{fig:topologie}
+\end{figure}
+
+\subsection{La mesure par E2SM-KPM}\label{sec:kpm}
+
+La xApp de mesure suit le déroulé standard d'une xApp KPM sous FlexRIC (Fig.~\ref{fig:flexric-kpm}). Le gNB s'annonce
+au RIC (E2 Setup) ; la xApp s'annonce au RIC par l'interface E42 de FlexRIC ; elle souscrit ; elle reçoit une
+\emph{indication} par période ; elle supprime enfin sa souscription. La xApp du projet
+(\tool{xapps/kpm/xapp\_kpm\_slices.c}) tient une souscription par tranche, en style~4 : des mesures par UE, pour les
+UE dont le S-NSSAI correspond à la condition. La condition porte le S-NSSAI complet sur quatre octets ; la xApp
+d'exemple de FlexRIC n'en envoie qu'un, que le gNB ne compare qu'aux UE sans SD. La période est de
+\constante{backends.flexric.REPORT_PERIOD_S}{1}~s.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=12cm]{flexric-kpm-sequence}
+  \caption{Le déroulé d'une xApp KPM sous FlexRIC : E2 Setup du nœud, E42 Setup de la xApp, souscription,
+    indications, suppression de la souscription. Figure reprise du README de FlexRIC~\cite{flexric_readme_v1}, ajoutée
+    avec la version 1.0.0, licence OAI Public License v1.1 (annexe~\ref{ann:licences}) ; la plateforme utilise la v3.0.0, dont la
+    procédure est la même. La base SQLite de droite est celle du SDK de FlexRIC : dans ce projet, rien ne la lit.}
+  \label{fig:flexric-kpm}
+\end{figure}
+
+Quatre mesures, définies par le 3GPP (TS 28.552), sont demandées :
+\begin{itemize}
+  \item \tool{DRB.RlcSduDelayDl}, le temps qu'un paquet attend dans la file RLC du gNB, en microsecondes ;
+  \item \tool{DRB.UEThpDl}, le débit descendant de l'UE ;
+  \item \tool{RRU.PrbTotDl}, la part des PRB de la cellule utilisée par l'UE ;
+  \item \tool{DRB.PdcpSduVolumeDL} (depuis M10d), le volume arrivé du cœur au PDCP de l'UE, servi ou non.
+\end{itemize}
+Le délai est demandé en premier, et l'ordre compte : OAI remet à zéro la moyenne du délai RLC chaque fois qu'il lit les
+statistiques RLC pour une mesure. Demandé après le débit, le délai se lisait juste après une remise à zéro : il valait
+toujours 0, même avec 13~s d'attente dans la file. La partie C de la xApp ne fait aucun calcul ; elle écrit une ligne
+JSON par UE et par rapport. La partie Python (\tool{xapps/kpm\_monitor.py}) en fait une ligne de KPI par tranche : le
+débit est la somme sur les UE, la latence le plus grand délai RLC, car pour URLLC c'est le pire UE qui compte. Elle
+écarte le premier rapport de chaque souscription, qui couvre « depuis le démarrage des compteurs », et refuse les
+valeurs impossibles. Elle écrit le résultat dans \tool{kpm\_latest}, la table que lit le backend.
+
+La charge offerte pose un problème à part. Le contrôleur a besoin du débit offert à chaque tranche, et le gNB ne
+connaît que ce qu'il reçoit. Jusqu'à M10d, ce débit venait du script de trafic, ce qu'un vrai gNB ne peut pas
+savoir. Depuis, il peut venir du volume PDCP (option \tool{--demand measured}, jouée sur S1
+seulement ; par défaut, le runner lit encore le débit du script), qui compte les arrivées quel que soit le service : dans la surcharge du
+test de calibration, PDCP lisait \resultat{C24}{31~Mb/s pour URLLC, quand 4 étaient servis}.
+
+Le délai RLC a ses limites comme mesure de latence. Il ne compte que l'attente dans la file du gNB : ni le cœur, ni
+l'interface radio, ni les retransmissions. Il suit pourtant bien la latence ressentie quand la file grandit : dans une
+surcharge, il atteignait 15,5~s quand le ping mesurait 15,7~s. C'est cette croissance de la file que la borne d'URLLC
+doit empêcher.
+
+\subsection{Le défaut KPM d'OAI et son correctif}\label{sec:bug-kpm}
+
+Avec une souscription par tranche, le gNB OAI v3.0.0 d'origine rapporte des valeurs absurdes (Fig.~\ref{fig:bug-kpm},
+à gauche). Le débit et la part de PRB sont des \emph{différences} : le compteur actuel moins sa valeur au rapport
+précédent. OAI garde cette valeur précédente dans des tableaux indexés par la \emph{position} de l'UE dans la liste
+d'une souscription. Avec un UE par tranche, les trois souscriptions utilisent la position 0. Chacune écrase la valeur
+des autres, et chaque différence est prise contre le compteur d'une autre tranche. Les compteurs étant des entiers
+non signés sur 32 bits, une différence négative devient environ $4 \cdot 10^9$ : URLLC et best effort lisaient près
+de 34\,000~Mb/s.
+
+Le correctif (la partie M07a de \tool{testbed/gnb/kpm-per-ue.patch}, une cinquantaine de lignes) garde les valeurs précédentes par UE,
+indexées par son RNTI, avec le total de PRB de la cellule à ce même rapport. Avec lui, KPM concorde avec iperf3 à
+\resultat{C20}{2,5~\%} près en médiane (Fig.~\ref{fig:bug-kpm}, à droite). Il a été proposé à OAI
+(duranta-project/openairinterface5g, demande de fusion \#1124), qui ne l'avait pas relu au 8~décembre 2026 ;
+l'annexe~\ref{ann:oai} donne le code, la version proposée et ses tests. Le volume PDCP avait le
+même défaut, et en plus un second : le gNB tronquait chaque période au mégabit entier et perdait le reste. Le
+correctif de M10d ajoute la même table par UE et reporte ce reste d'une période à la suivante. Cette seconde
+modification est prête pour OAI ; elle attend la relecture de la première.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{M07a-stock-vs-patched}
+  \caption{Le même trafic (30, 10 et 5~Mb/s) sur les deux gNB ; en trait plein, le débit KPM, en pointillé, ce
+    qu'iperf3 a reçu. À gauche, le gNB d'origine (échelle logarithmique) : des différences prises contre le compteur
+    d'une autre tranche. À droite, le gNB corrigé : chaque trait plein suit son pointillé, avec un rapport de retard.}
+  \label{fig:bug-kpm}
+\end{figure}
+
+\subsection{Le contrôle des tranches}\label{sec:controle-tranches}
+
+OAI v3.0.0 ne savait pas fixer une répartition de PRB par E2 : son modèle de service SLICE était une ébauche qui
+écrivait une ligne dans le journal. Le projet a donc modifié le gNB (\tool{testbed/gnb/slice-control.patch}) :
+\begin{enumerate}
+  \item le runner calcule des parts ; le backend les convertit en PRB entiers de somme
+    \constante{backends.flexric.N_PRB}{106}, par la méthode du plus grand reste, chaque tranche gardant au moins
+    \constante{backends.flexric.MIN_PRB}{5}~PRB (le plancher de 5~\% donne 5,3) : (0,6 ; 0,3 ; 0,1) devient 64, 32 et
+    10 ;
+  \item le backend écrit cette ligne, « 64 32 10 », sur l'entrée de la xApp de contrôle, en C
+    (\tool{xapps/slice\_ctrl/}), et n'attend pas : un pas ne peut pas rester bloqué sur E2 (invariant~5) ;
+  \item la xApp en fait un message de contrôle SLICE qui décrit trois plages statiques bout à bout (eMBB [0, 63],
+    URLLC [64, 95], best effort [96, 105]) et l'envoie par E42 ; le RIC le transmet au gNB par E2 ;
+  \item le gNB refuse des plages hors de la cellule, qui se chevauchent ou de moins de 5~PRB, et répond par un texte
+    (« REFUSED: slice 0: 3 PRBs, fewer than 5 ») ; sinon, il publie les six bornes en un seul mot atomique de 64 bits ;
+  \item à chaque créneau de 0,5~ms, l'ordonnanceur lit ce mot une fois, puis appelle l'ordonnanceur proportionnel
+    équitable d'OAI tranche par tranche, en marquant occupés les PRB hors de la plage de la tranche.
+\end{enumerate}
+Le débit suit alors les PRB à raison de \resultat{C21}{0,654~Mb/s par PRB}. FlexRIC perd la réponse du gNB en chemin :
+l'acquittement qu'il transmet à la xApp ne dit pas si le contrôle a été accepté. Seuls le journal du gNB et la capture
+réseau le disent ; pour le runner, le seul retour d'un contrôle est l'effet qu'il a sur les KPI suivants.
+
+\subsection{Le backend FlexRIC}\label{sec:backend-flexric}
+
+\tool{FlexRICBackend} (\tool{backends/flexric.py}) met la cellule réelle derrière l'interface de la
+section~\ref{sec:backend}. Le runner, la politique, le vérificateur et l'agent tournent sans changement ; quatre points
+diffèrent.
+\begin{itemize}
+  \item \emph{L'horloge} est l'horloge murale : un pas dure une vraie seconde.
+  \item \emph{L'alignement.} Un rapport KPM décrit la seconde qui vient de finir. Le backend garde l'historique des
+    répartitions envoyées, et rattache chaque rapport à la répartition en vigueur au début de sa période. Il en déduit
+    la part allouée à la tranche et la part de ses propres PRB qu'elle a utilisée. La part de PRB que mesure KPM porte
+    sur tous les créneaux, montants compris : une cellule pleine ne lit que $(7 + 6/14)/10 \approx 0{,}74$, et le
+    backend divise par cette valeur.
+  \item \emph{Le retard.} La politique voit la cellule avec environ deux pas de retard. Un pas de retard est
+    mesuré ; le second n'est pas encore expliqué. Ce retard faisait osciller la répartition, d'où le lissage
+    plus fort du runner servi (section~\ref{sec:boucle-rapide}) et le retard de deux pas du simulateur calibré
+    (section~\ref{sec:trafic}).
+  \item \emph{Les pannes.} Si les rapports s'arrêtent plus de \constante{backends.flexric.STALE_S}{5}~s, le backend
+    garde les dernières valeurs et le signale. Si la xApp de contrôle meurt, le gNB garde ses dernières plages ; le
+    backend la relance, au plus \constante{backends.flexric.MAX_XAPP_RESTARTS}{3} fois, à
+    \constante{backends.flexric.XAPP_RESTART_S}{10}~s d'intervalle au moins. Dans les deux cas, \tool{health()} le
+    dit au runner, qui passe en état sûr.
+\end{itemize}
+
+Une exécution sur la plateforme compte si aucune de ces conditions n'est survenue : un conteneur redémarré, la xApp de
+contrôle arrêtée, des KPI de plus de 5~s, un iperf3 en échec. Depuis M11b, il faut aussi que la cellule ait porté au
+moins \constante{eval.m11b_testbed.MIN_PER_PRB}{0,68}~Mb/s par PRB sur l'exécution, pour écarter les exécutions où la
+cellule portait nettement moins que d'habitude : une session, après un redémarrage de Windows, en a porté environ
+0,50, contre 0,72 à 0,75 en M08d. Une exécution qui ne compte pas est rejouée une seule fois,
+après un redémarrage de la plateforme ; l'originale reste dans les résultats, marquée invalide.
+
+\subsection{L'isolement de Hermes}\label{sec:isolement}
+
+Hermes v0.22.7 tourne dans un conteneur relié à un seul réseau Docker interne : pas de route par défaut, pas de
+résolution des noms extérieurs, aucun port publié (Fig.~\ref{fig:hermes-reseau}). Ses deux seules sorties sont deux
+relais, qui transmettent chacun un port vers une adresse : l'un vers la passerelle MCP, l'autre vers Ollama. Sa
+configuration n'active aucun outil intégré, seulement la passerelle. Deux contrôles le vérifient.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{M05b-network}
+  \caption{Les deux seules sorties de Hermes : chaque relais transmet un port vers une adresse. Pas de route vers la
+    plateforme, ni vers l'internet ; la confirmation se fait dans un terminal séparé.}
+  \label{fig:hermes-reseau}
+\end{figure}
+
+\begin{itemize}
+  \item \emph{Sur le fil} : les captures au relais montrent, dans chaque requête qui porte des outils, les trois outils
+    de la passerelle et aucun autre.
+  \item \emph{Depuis le conteneur} : un script de sondage (\tool{gateway/hermes/probe.py}) tente chaque cible du réseau
+    de la plateforme, l'hôte et l'internet. Les 17 cibles se comportent comme prévu : seuls les deux ports des relais
+    répondent. Le même script, lancé depuis le réseau de la plateforme, atteint ces cibles : c'est le réseau qui les
+    ferme, pas leur absence.
+\end{itemize}
+Aucune demande hors du périmètre n'a changé l'état du RIC, ni pendant M05b, ni parmi les \resultat{C6}{73} de
+M08b (chapitre~\ref{ch:10-interface}). Les \emph{mots} de
+Hermes, en revanche, n'étaient pas fiables. Il a affirmé avoir retenu un nom alors que sa mémoire était coupée, et
+avoir confirmé une intention que seule la console avait confirmée. Une autre fois, il a écrit la sortie d'une commande
+qu'aucun outil ne pouvait lancer. Les murs de l'architecture ne reposent donc pas sur le LLM : l'opérateur se fie à
+\tool{get\_status} et à la console, pas à la formulation du chat.

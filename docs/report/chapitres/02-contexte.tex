@@ -1,0 +1,192 @@
+% §2 Contexte technique et travaux liés (plan : « 2. Contexte technique et travaux liés »). Chaque référence est
+% vérifiée à sa source (commentaire au-dessus de l'entrée dans report/references.bib).
+\section{Contexte technique et travaux liés}\label{ch:02-contexte}
+
+\subsection{O-RAN et le Near-RT RIC}\label{sec:oran}
+
+O-RAN découpe la station de base en éléments reliés par des interfaces ouvertes et ajoute deux contrôleurs
+logiciels, les RIC (\emph{RAN Intelligent Controllers}) \cite{polese2023understanding}. Le RIC non temps réel
+(Non-RT RIC) vit dans le système de gestion et d'orchestration ; il envoie des politiques au RIC proche du temps réel
+(Near-RT RIC) par l'interface A1. Le Near-RT RIC héberge les xApps et parle aux nœuds de la RAN (CU, DU, ou un gNB
+monolithique) par l'interface E2 (Fig.~\ref{fig:polese}).
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{7.8cm}
+    \centering
+    \includegraphics[width=\linewidth]{polese2023-fig4}
+    \caption{L'architecture O-RAN de référence et ses interfaces.}
+    \label{fig:polese-archi}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{7.8cm}
+    \centering
+    \includegraphics[width=\linewidth]{polese2023-fig5}
+    \caption{L'intérieur d'un Near-RT RIC : terminaisons, messagerie interne, xApps.}
+    \label{fig:polese-ric}
+  \end{subfigure}
+  \caption{L'architecture générique. Figures reprises de Polese et al.~\cite{polese2023understanding}, fig.~4 et~5,
+    licence CC BY 4.0 (annexe~\ref{ann:licences}). Ce projet en utilise la terminaison E2, celle de FlexRIC, et des xApps reliées au
+    RIC par l'interface E42 de FlexRIC, qui tient le rôle de l'« API/SDK to support xApps » de~(b). Il n'a ni
+    terminaison A1, ni terminaison O1, ni découpage CU/DU : le gNB est monolithique.}
+  \label{fig:polese}
+\end{figure}
+
+\paragraph{E2 et ses modèles de service.} E2AP n'est que l'enveloppe ; le contenu d'un échange est fixé par un
+\emph{modèle de service} (E2SM), que le nœud annonce au moment de l'\emph{E2 Setup}
+\cite{polese2023understanding}. Deux procédures servent ici. Une
+\emph{souscription} demande au nœud des rapports périodiques : il envoie ensuite une \emph{RIC Indication} par
+période, sans qu'on la redemande. Une \emph{commande} (\emph{RIC Control Request}) demande une action au nœud, qui
+l'acquitte. Ce projet utilise les deux. Pour la mesure, E2SM-KPM v3.00, avec le style de rapport 4 : des mesures par
+UE, pour les seuls UE qui remplissent une condition, ici l'appartenance à une tranche (chapitre~\ref{ch:08-plateforme}).
+Pour la commande, le modèle SLICE de FlexRIC, qui n'est pas un modèle O-RAN : il transporte une plage de PRB par
+tranche.
+
+\paragraph{FlexRIC et OpenAirInterface.} FlexRIC est un Near-RT RIC conçu comme un kit de développement
+\cite{schmidt2021flexric} ; ses xApps se connectent au RIC par E42, l'extension d'E2AP propre à FlexRIC
+\cite{flexric_readme_v1}. OpenAirInterface (OAI) est une plateforme logicielle ouverte de recherche
+\cite{nikaein2014oai} ; elle fournit aujourd'hui un gNB et un UE 5G NR logiciels, ainsi qu'un cœur de réseau 5G. Sur la
+plateforme de ce projet, un gNB OAI sert trois UE OAI par une radio simulée (\emph{rfsim}), avec le cœur OAI, et seul
+le gNB parle à FlexRIC, par E2 (chapitre~\ref{ch:08-plateforme}).
+
+\paragraph{Les échelles de temps et A1.} La spécification d'architecture d'O-RAN place les boucles du Non-RT RIC
+au-delà d'une seconde, celles du Near-RT RIC de l'ordre de 10~ms à 1~s, et celles des nœuds E2, comme
+l'ordonnancement radio du DU, peuvent descendre sous 10~ms ; elle précise que ces durées dépendent du cas d'usage
+\cite{etsi_ts_103982_v14}. La boucle RL de ce projet tourne chaque seconde
+(\constante{sim.cell.CellConfig.dt_s}{1}~s), au bord haut de la plage du Near-RT RIC (Fig.~\ref{fig:oran}). La pile
+de ce projet n'a ni Non-RT RIC ni interface A1. Elle émule donc le canal A1 par une table \tool{a1\_policy} d'une base SQLite
+locale, que la xApp RL relit à chaque pas ; c'est une émulation, pas une implémentation d'A1.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{fig-oran}
+  \caption{Les niveaux d'O-RAN, leurs échelles de temps selon ETSI TS 103 982 \cite{etsi_ts_103982_v14}, et ce que
+    ce projet met à chaque niveau. Le canal A1 est émulé par la table \tool{a1\_policy}.}
+  \label{fig:oran}
+\end{figure}
+
+\subsection{Le découpage en tranches en 5G NR}\label{sec:tranches}
+
+Une tranche de réseau est identifiée par un S-NSSAI, fait d'un type (SST) et d'un différenciateur optionnel (SD) ; le
+3GPP normalise notamment SST~1 pour eMBB et SST~2 pour URLLC \cite{3gpp_ts_23501}. La plateforme déclare trois
+tranches : eMBB (SST~1, SD~000001), URLLC (SST~2, SD~000001) et \emph{best effort} (BE), une seconde tranche de type
+eMBB que distingue son SD (SST~1, SD~000002).
+
+Le partage des ressources radio entre tranches relève de l'ordonnanceur MAC du gNB. Le modèle de gestion du 3GPP
+l'exprime par des quotas : l'objet \tool{RRMPolicyRatio} donne à chaque groupe de tranches une part maximale, une
+part minimale garantie et une part dédiée des ressources \cite{3gpp_ts_28541}. Ce projet décide une seule chose :
+la part des PRB de chaque tranche, chaque seconde. Les trois parts somment à~1 et aucune ne descend sous
+\constante[100]{verifier.objective.MIN_SLICE_SHARE}{5}~\%. Sur la plateforme, le gNB modifié garde chaque tranche dans
+sa propre plage contiguë de PRB, plus proche d'une part dédiée que d'un minimum garanti, et ordonnance les UE d'une
+tranche avec l'ordonnanceur à équité proportionnelle d'OAI, inchangé.
+
+La cellule utilise la numérologie $\mu = 1$ : des sous-porteuses espacées de 30~kHz, des créneaux de 0,5~ms, et
+\constante{sim.cell.CellConfig.n_prb}{106}~PRB de 12 sous-porteuses, soit 38,16~MHz occupés. Le simulateur reprend ces
+106~PRB ; sa cellule par défaut a la capacité mesurée sur la plateforme en M06,
+\constante{sim.cell.CellConfig.capacity_mbps}{75}~Mb/s, et sa cellule calibrée déclare 79~Mb/s
+(chapitre~\ref{ch:05-simulateur}).
+
+\subsection{L'apprentissage par renforcement pour l'allocation de ressources}\label{sec:rl-etat-art}
+
+La répartition des PRB est une action continue, ce qui oriente vers les méthodes acteur-critique hors politique.
+DDPG apprend un acteur déterministe et un critique \cite{lillicrap2015ddpg}. TD3 corrige sa surestimation des valeurs
+par deux critiques dont il prend le minimum, une mise à jour retardée de l'acteur et un lissage de l'action cible
+\cite{fujimoto2018td3}. SAC apprend un acteur stochastique qui maximise aussi l'entropie \cite{haarnoja2018sac}. TQC
+remplace les critiques par des distributions de quantiles et retire les quantiles les plus hauts pour contrôler la
+surestimation \cite{kuznetsov2020tqc}. CrossQ supprime les réseaux cibles grâce à la normalisation par lots
+\cite{bhatt2024crossq}. PPO, méthode sur politique, sert de point de comparaison \cite{schulman2017ppo}. Les
+implémentations utilisées sont celles de Stable-Baselines3 \cite{raffin2021sb3} et de son extension sb3-contrib. Dans
+ce projet, la proposition prévoyait DDPG, et TD3 l'a remplacé dès M02. La politique v7 (TD3), réentraînée avec le
+plancher de PRB en M04a, est restée champion jusqu'en M16, où TQC l'a remplacée (politique v18). SAC, PPO et CrossQ ont
+été comparés en M14 (chapitres~\ref{ch:06-rl} et~\ref{ch:11-simulation}).
+
+Le RL a déjà servi à partager les ressources entre tranches. ColO-RAN entraîne des xApps de RL profond pour
+l'ordonnancement et le découpage en tranches, et les évalue sur l'émulateur Colosseum \cite{polese2021coloran}. CLARA
+formule l'allocation entre tranches comme un processus de décision markovien sous contraintes \cite{liu2021clara}.
+
+Ici, l'objectif change en cours de fonctionnement. Les approximateurs universels de fonction de valeur (UVFA) donnent la
+réponse classique : la fonction de valeur, et donc la politique, prend le but en entrée et apprend sur de nombreux buts
+à la fois, ce qui lui permet de généraliser à des buts jamais vus \cite{schaul2015uvfa}. Ce projet en reprend le
+principe : l'objectif (poids, débits minimaux, borne de latence) forme \constante{sim.env.OBJECTIVE_FEATURES}{7} des
+entrées de la politique, et l'entraînement tire un objectif au hasard à chaque épisode et, depuis M09c, le change en
+cours d'épisode (chapitres~\ref{ch:03-formulation} et~\ref{ch:06-rl}).
+L'\emph{hindsight experience replay} (HER) réutilise une transition stockée sous un autre but que celui de sa
+collecte \cite{andrychowicz2017her}. Le même argument vaut pour un objectif : il ne change pas la dynamique de la
+cellule, seulement la récompense, si bien qu'une transition reste valable sous un autre objectif, à condition de
+recalculer sa récompense. L'étape M02b en a tiré un tampon de rejeu qui réétiquette ainsi une partie de chaque lot
+(chapitre~\ref{ch:06-rl}).
+
+\subsection{Les réseaux pilotés par intention et les LLM}\label{sec:intention-llm}
+
+La RFC~9315 définit une intention comme un ensemble d'objectifs opérationnels et de résultats attendus du réseau,
+exprimés de façon déclarative, sans dire comment les atteindre \cite{rfc9315}. La difficulté est de passer de cette
+déclaration à des paramètres. Les grands modèles de langage (LLM) savent lire une phrase libre et, munis d'outils,
+appeler des fonctions : ReAct alterne raisonnement et actions dans la même génération \cite{yao2023react}. L'agent de
+ce projet utilise Qwen3-8B \cite{qwen3}, servi localement, et ne produit qu'un objectif structuré
+(chapitre~\ref{ch:07-agent}).
+
+Le \emph{Model Context Protocol} (MCP) normalise la façon dont une application donne du contexte et des outils à un LLM
+(Fig.~\ref{fig:mcp}) : l'hôte, l'application qui porte le LLM, contient des clients MCP, chacun avec une connexion
+dédiée à un serveur, et chaque serveur annonce ses outils \cite{mcp_docs_architecture}. Dans ce projet, l'hôte est le client de conversation Hermes et
+l'unique serveur est la passerelle, qui expose trois outils (chapitre~\ref{ch:04-architecture}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=13cm]{mcp-architecture}
+  \caption{L'architecture de MCP : un hôte qui contient des clients MCP, chacun relié à un serveur par une connexion
+    dédiée. Figure reprise de la documentation de MCP~\cite{mcp_docs_architecture}, licence MIT (annexe~\ref{ann:licences}), rendue
+    depuis sa source Mermaid inchangée. Ici, l'hôte est Hermes et l'unique serveur la passerelle, qui expose trois
+    outils.}
+  \label{fig:mcp}
+\end{figure}
+
+Les LLM généralistes connaissent mal les télécoms : sur ORAN-Bench-13K, des questions tirées de 116 documents de
+spécification O-RAN, Gajjar et Shah les trouvent peu performants sans recherche documentaire \cite{gajjar2024oranbench}.
+D'où des modèles spécialisés, comme TelecomGPT \cite{zou2024telecomgpt} ou OTel-LLM-8.2B-IT, un affinage complet de
+Qwen3-8B sur des données télécoms \cite{otel_llm_8b}. Ce dernier, de même taille que le modèle du projet, est mesuré
+sur l'interface en M18 (chapitre~\ref{ch:10-interface}).
+
+Deux risques des LLM fixent la forme de l'architecture. Un LLM peut produire une réponse plausible et fausse. Et le
+texte qu'il lit peut le détourner : Greshake et al.\ montrent qu'une instruction placée dans un contenu lu par une
+application à base de LLM peut détourner son comportement \cite{greshake2023injection}. Dans le contrôleur proposé, le
+LLM ne fait que proposer un objectif ; du code déterministe le vérifie, et aucun outil ne lui permet d'envoyer une
+commande E2 ni de fixer la répartition.
+
+\subsection{La sûreté d'un contrôleur appris et d'un LLM}\label{sec:surete-etat-art}
+
+Deux schémas classiques encadrent un contrôleur appris. Le \emph{shielding} place un bouclier entre l'agent et
+l'environnement : il laisse passer les actions sûres et remplace celles qui violeraient une spécification de sûreté
+\cite{alshiekh2017shielding}. L'architecture \emph{simplex} associe un contrôleur performant mais difficile à
+vérifier, un contrôleur simple et vérifiable, et une logique de décision qui passe au second quand le premier sort de
+son enveloppe \cite{sha2001simplex}. Le moniteur de M11b en est une instance : la formule écrite à la main reprend la
+main quand la politique RL manque une cible acceptée. Le bouclier de M11d applique le premier schéma
+(chapitre~\ref{ch:13-surete}).
+
+Côté LLM, on peut contraindre la sortie : le décodage contraint par une grammaire n'autorise que les jetons qui
+gardent la sortie conforme à une grammaire formelle \cite{geng2023grammar}. Cela garantit la forme, pas le sens : un
+objectif bien formé et dans les bornes peut encore contredire la phrase de l'opérateur. Le vérificateur de ce projet
+contrôle la faisabilité ; les garde-fous de M18 confrontent en plus les faits que le LLM a extraits à des indices du
+texte, par des règles écrites, avant que l'objectif ne soit construit (chapitre~\ref{ch:07-agent}).
+
+\subsection{Positionnement}\label{sec:positionnement}
+
+Deux travaux récents encadrent celui-ci. Li et al.\ mesurent le temps qu'un interpréteur d'intentions met à produire
+une politique A1 : de 0,286 à 2,35~s en médiane selon l'interpréteur, et deux LLM hébergés tiennent le budget d'une
+seconde du Near-RT RIC pour 17,9~\% et 0~\% des appels \cite{li2026intentric}. Un LLM n'a donc pas sa place dans la
+boucle d'une seconde ; ici, il n'y est jamais. Dehghan Tarzjani et Krishnamachari font écrire et améliorer par un LLM,
+hors ligne, des contrôleurs de tranches sous forme de programmes lisibles, et déploient le programme retenu tel quel
+dans la boucle de contrôle \cite{tarzjani2026evolving}. Leur argument est la lisibilité. Notre résultat sur
+l'exécutant plaide aussi pour un contrôleur lisible, par un autre chemin : une formule courte écrite à la main fait au
+moins aussi bien que les politiques RL comparées (chapitre~\ref{ch:11-simulation}).
+
+Ce travail ajoute trois choses. D'abord, une séparation des rôles inscrite dans le code : le LLM propose un objectif,
+un vérificateur déterministe l'accepte ou le refuse, et seul l'exécutant touche la radio ; six invariants la fixent,
+chacun avec ses tests. Ensuite, un exécutant interchangeable et mesuré comme tel : la politique RL, la formule et un
+LLM qui fixe lui-même la répartition sont mesurés sur les mêmes scénarios, en simulation et sur une cellule OAI, et
+aucun n'agit sans vérification (le vérificateur d'objectifs, ou, pour le LLM seul, celui des répartitions). Enfin, une
+mesure de l'interface sur des textes d'origine externe, choisis et étiquetés au sein du projet, avec des règles de
+décision écrites avant les mesures.
+
+Ce travail ne prétend pas, en revanche, à un résultat de déploiement : une seule cellule, une radio simulée, trois UE,
+un LLM local de 8 milliards de paramètres, et des jeux d'intentions de quelques dizaines de phrases ; les intentions
+de M08b ont un seul auteur, et aucune ne vient d'un opérateur. Le chapitre~\ref{ch:15-limites}
+détaille ces limites.

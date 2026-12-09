@@ -1,0 +1,98 @@
+% Annexe J : la contribution à OAI. Complète la section 8 (sec:bug-kpm) sans la répéter : le code fautif et le
+% correctif, la version proposée en amont, ses tests sur develop, la seconde modification et l'état. Sources :
+% testbed/gnb/kpm-per-ue.patch (extrait), docs/upstream/kpm-per-ue-pr.md et kpm-pdcp-remainder-pr.md, DECISIONS
+% 2026-11-16, 2026-11-20 et 2026-12-05, CLAIMS C20. Les nombres du tableau sur develop ont été recalculés par
+% testbed/upstream_kpm_compare.py sur testbed/results/upstream_kpm/ (stock_develop, patched_develop), commités.
+% État de la PR vérifié en lecture sur GitHub le 8 décembre 2026.
+\section{La contribution à OAI}\label{ann:oai}
+
+La section~\ref{sec:bug-kpm} décrit le défaut des mesures KPM d'OAI et son effet sur la plateforme. Cette annexe donne
+le code en cause et le correctif, la version proposée au projet OAI, ses tests sur la branche de développement d'OAI,
+une seconde modification qui en dépend, et l'état de la proposition.
+
+\paragraph{Le code en cause.} Six mesures KPM du gNB sont des différences entre un compteur et sa valeur au rapport
+précédent : le débit (\tool{DRB.UEThpDl/Ul}), la part de PRB (\tool{RRU.PrbTotDl/Ul}) et le volume PDCP
+(\tool{DRB.PdcpSduVolumeDL/UL}). Dans \tool{ran\_func\_kpm\_subs.c}, les valeurs précédentes sont rangées dans des
+tableaux indexés par \tool{ue\_idx}, la position de l'UE dans la liste des UE qu'\emph{une} souscription retient. Le
+correctif range la valeur précédente avec l'UE lui-même. Pour le débit descendant, il remplace deux lignes par trois
+(commentaires retirés, lignes coupées) :
+
+\begin{Verbatim}[fontsize=\footnotesize,frame=single]
+-  meas_record.real_val = (double)(rlc.txpdu_bytes - last_rlc_pdu_total_bytes[ue_idx].dl)
+-                         *8/gran_period_ms;
+-  last_rlc_pdu_total_bytes[ue_idx].dl = rlc.txpdu_bytes;
++  ue_prev_t* prev = prev_of(ue_info.ue->rnti);
++  meas_record.real_val = (double)(rlc.txpdu_bytes - prev->rlc_pdu_bytes.dl)
++                         *8/gran_period_ms;
++  prev->rlc_pdu_bytes.dl = rlc.txpdu_bytes;
+\end{Verbatim}
+
+\tool{prev\_of} cherche l'UE par son RNTI dans une table de 16 entrées, le nombre maximal d'UE d'un gNB OAI
+(\tool{MAX\_MOBILES\_PER\_GNB}). Un UE nouveau prend une entrée libre ; si la table est pleine d'UE partis, il prend
+l'entrée de rang RNTI modulo 16, et son premier rapport part de zéro, comme tout premier rapport d'OAI. L'entrée garde
+aussi le total de PRB de la cellule au rapport précédent de cet UE : la part de PRB d'un UE divise ses PRB par ceux
+de la cellule \emph{sur le même intervalle}. Le volume PDCP n'a pas de RNTI à cette couche : M10d lui a donné une
+table du même genre, indexée par l'identifiant RRC de l'UE.
+
+\paragraph{La version proposée.} Le correctif a été proposé au dépôt d'OAI
+(\texttt{\nolinkurl{duranta-project/openairinterface5g}}) le 16~novembre 2026, sous le numéro \#1124, contre la branche
+\tool{develop}. Il compte deux commits : le correctif, dans un seul fichier, puis le retrait du paramètre
+\tool{ue\_idx}, qu'aucune mesure n'utilise plus ; ce second commit peut être abandonné si les mainteneurs le
+préfèrent. La version proposée diffère de celle de la plateforme sur trois points :
+\begin{itemize}
+  \item la table est indexée par l'identifiant RRC de l'UE et non par son RNTI, car le CU et le CU-UP, dans un gNB
+    découpé, n'ont pas de RNTI ;
+  \item le volume PDCP est corrigé dans la même table ;
+  \item une table pleine réutilise l'entrée dont le dernier rapport est le plus ancien, au lieu d'une entrée choisie
+    par le RNTI, qui pouvait appartenir à un UE encore présent.
+\end{itemize}
+
+\paragraph{Les tests sur develop.} Le défaut existe toujours sur la branche de développement. Le Tab.~\ref{tab:oai-develop}
+compare l'image \tool{develop} officielle du 15~novembre 2026 et la même branche avec les deux commits, sur la
+plateforme : trois UE en RF simulé, une souscription KPM par tranche, de l'UDP descendant à 30, 10 et 5~Mb/s en même
+temps. Les deux bibliothèques de l'agent E2 se compilent avec \tool{-Werror} après chaque commit, et l'image se
+construit avec les Dockerfiles d'OAI.
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Les mesures KPM par tranche sur la branche \tool{develop} d'OAI, sans et avec la proposition \#1124 : le
+    débit en moyenne sur 20 rapports d'une seconde, la part de PRB en médiane. KPM compte les octets des PDU RLC, et
+    lit donc un peu plus qu'iperf3. Recalculé par \tool{testbed/upstream\_kpm\_compare.py} sur les données de
+    \tool{testbed/results/upstream\_kpm/}.}
+  \label{tab:oai-develop}
+  \begin{tabularx}{\linewidth}{@{}P{1.6cm}P{1.7cm}P{2.1cm}P{1.8cm}P{2.6cm}L@{}}
+    \toprule
+    Tranche & Reçu par iperf3 & Débit KPM, \tool{develop} & Débit KPM, \#1124 & Part de PRB, \tool{develop} & Part
+      de PRB, \#1124 \\
+    \midrule
+    eMBB & 30,0~Mb/s & 512~Mb/s & 30,7~Mb/s & 469~\% & 27~\% \\
+    URLLC & 10,0~Mb/s & 33\,954~Mb/s & 10,2~Mb/s & 20\,094\,500~\% & 9~\% \\
+    best effort & 5,0~Mb/s & 34\,258~Mb/s & 5,1~Mb/s & 40\,324\,919~\% & 4~\% \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+N'ont pas été testés : le volume PDCP et les mesures montantes, auxquels la xApp du projet ne s'abonnait pas lors de ces tests ; les gNB
+découpés en CU et DU ; un UE qui part pendant une souscription ; plus de 16 UE au fil du temps, qui exercent la
+réutilisation de l'entrée la plus ancienne. La proposition le dit.
+
+\paragraph{La seconde modification.} Le volume PDCP est rapporté en mégabits entiers :
+$(\text{compteur} - \text{précédent}) \times 8 / 10^6$, après quoi le précédent prend la valeur du compteur. Les
+octets sous le mégabit sont perdus à chaque rapport, et la mesure lit en moyenne 0,5~Mb de moins par période : à une
+période d'une seconde, 6~\% d'un flux de 8~Mb/s. La modification avance le précédent d'exactement les octets
+rapportés, si bien que le reste passe au rapport suivant et que les rapports s'additionnent au volume réel. Chaque
+rapport garde sa résolution d'un mégabit et son type entier. Un test en C de la fonction, extraite du fichier, compte
+840~Mb sur 100~s à 8,4~Mb/s, exactement le volume envoyé, là où l'ancien calcul en comptait 800 ; il donne le même
+résultat quand le compteur de 32 bits repasse par zéro. Sur la plateforme, avec la même fonction dans le gNB v3.0.0,
+le volume a suivi à 1~Mb/s près le débit envoyé par iperf3, y compris en surcharge, où il lisait
+\resultat{C24}{31~Mb/s} quand \resultat{C24}{4} étaient servis : il mesure la demande. Cette modification utilise la table de \#1124 : elle est prête,
+mais ne sera proposée qu'après la relecture de la première.
+
+\paragraph{L'état.} Un mainteneur a donné à la proposition l'étiquette \tool{nrUE}, qui déclenche les chaînes de test
+du gNB et de l'UE ; un membre d'OAI a confirmé que c'était la bonne. Trois étapes de cette intégration continue ont
+échoué (RAN-PhySim-GraceHopper-5G, RAN-SA-OAIUE-CN5G et RAN-gNB-N300-Timing-Phytest-LDPC) ; ce sont des étapes qui
+échouent aussi sur d'autres propositions récentes, alors que la proposition ne touche que les fichiers KPM de l'agent
+E2, et l'étape d'intégration de FlexRIC a réussi. Le 5~décembre 2026, un commentaire l'a signalé et a demandé s'il
+manquait quelque chose pour une relecture. Au 8~décembre 2026, la proposition est ouverte, sans relecture. La
+plateforme n'en dépend pas : elle construit son gNB à partir de v3.0.0 avec son propre correctif
+(annexe~\ref{ann:plateforme}).

@@ -1,0 +1,66 @@
+% Annexe I : reproduire. Sources : README.md (« Try it »), mlops/fetch.py, mlops/archive.py, eval/plot_final.py,
+% eval/plot_report.py, docs/report/figures/build.sh, testbed/README.md, notes M12, M15. Les commandes sont celles du
+% dépôt ; la démonstration en 30~s vient du README, les six minutes d'une exécution de la plateforme du chapitre 12.
+\section{Reproduire les résultats}\label{ann:reproduire}
+
+Le dépôt public du projet est \url{https://github.com/SouhailBourhim/Agentic_AI_For_RIC_in_O_RAN}. L'étiquette
+\tool{v1.1.0} fige, à la fin de M18, le code, les notes, les données des figures, les règles écrites avant les
+mesures et le manifeste des preuves. Les sources de ce rapport et le script de ses graphiques
+(\tool{eval/plot\_report.py}) ont été ajoutés après cette étiquette, sans changer le code qui produit les résultats.
+Reproduire se fait à trois niveaux, du plus simple au plus exigeant.
+
+\paragraph{Sans GPU, sans LLM, sans Docker.} Seul \tool{uv} est nécessaire ; il installe lui-même la bonne version de
+Python et les versions exactes des bibliothèques, figées dans \tool{uv.lock}.
+\begin{Verbatim}[fontsize=\small]
+git clone https://github.com/SouhailBourhim/Agentic_AI_For_RIC_in_O_RAN.git
+cd Agentic_AI_For_RIC_in_O_RAN && git checkout v1.1.0
+uv sync --frozen
+uv run pytest -q                 # toute la suite, dont un test par invariant
+uv run python -m demo            # la chaîne entière sur le simulateur, environ 30 s
+uv run python -m mlops.fetch     # les poids du champion v18, empreinte vérifiée
+uv run python -m eval.plot_final # la figure de toutes les comparaisons
+\end{Verbatim}
+La démonstration lance le contrôleur, le service de l'agent, son exécutant et la passerelle MCP comme processus
+séparés, puis joue l'opérateur par les trois outils de la passerelle : pendant une montée de trafic, elle demande
+« 20~Mb/s et moins de 10~ms pour URLLC », suit la demande jusqu'à son application et imprime la latence de la tranche
+avant et après. Pour tourner sans GPU, elle remplace le LLM par l'analyseur à règles, confirme d'elle-même, et sert
+la formule si aucune politique entraînée n'est sur la machine ; chacun de ces remplacements est imprimé.
+\tool{mlops.fetch} télécharge les poids de v18 depuis la publication \tool{v1.0.0} (la publication \tool{v1.1.0} ne
+contient que des notes), vérifie leur empreinte SHA-256 avant de les installer, et la démonstration sert alors le
+champion. \tool{eval.plot\_final} redessine la Fig.~\ref{fig:evidence} à partir des seules données commitées de
+\tool{docs/learn/data/}, sans rien renoter.
+
+\paragraph{Avec un LLM local.} Avec Ollama et le modèle \tool{qwen3:8b}, la démonstration garde l'analyseur à
+règles, mais \tool{agent.plot\_trace} fait passer une intention par l'agent avec le vrai LLM, sur la même chaîne, et
+la mesure d'extraction se rejoue sur le jeu de réglage :
+\begin{Verbatim}[fontsize=\small]
+uv run python -m agent.plot_trace
+uv run python -m eval.extraction --parser qwen3:8b --split tune
+\end{Verbatim}
+Les jeux de test, eux, sont consommés : \tool{spent\_sets.json} les liste, et le code refuse de les noter une seconde
+fois (section~\ref{sec:preenregistrement}). Rejouer un test demande un jeu neuf, avec sa propre règle écrite d'avance.
+Un LLM n'est pas parfaitement déterministe d'une machine à l'autre ; une exécution notée exige donc que l'empreinte
+du modèle soit celle qui a été enregistrée (depuis M17), et que le modèle tienne entièrement en mémoire GPU (depuis
+M18).
+
+\paragraph{Avec la plateforme 5G.} Il faut Docker, le module noyau SCTP et trois images construites dans le dépôt :
+le gNB corrigé, la xApp KPM et la xApp RL. \tool{testbed/README.md} décrit leur construction, et \tool{testbed/up.sh} démarre dans l'ordre
+le cœur 5G, le Near-RT RIC, le gNB, les trois UE en rfsim, un par tranche, et la xApp KPM, en attendant que chacun
+soit prêt. Une exécution sur la plateforme dure six minutes de temps
+réel et n'est pas déterministe : une nouvelle exécution donne de nouveaux nombres, à comparer aux anciens avec la
+règle de lecture de l'étude.
+
+\paragraph{Ce que le dépôt ne contient pas.} Les poids entraînés, le registre MLflow, la base de KPI de la plateforme
+et les exécutions brutes des évaluations sont trop volumineux pour git, et certains ne peuvent pas être régénérés
+(les exécutions sur la plateforme et avec le LLM). Ils sont archivés hors du dépôt. Le manifeste commité,
+\tool{docs/learn/data/evidence\_manifest.csv}, donne pour chaque unité son nombre de fichiers, sa taille et une
+empreinte SHA-256 de son arbre ; \tool{uv run python -m mlops.archive --verify} recalcule chaque unité d'une copie
+restaurée et liste celles qui diffèrent. Les données qui servent aux figures et aux tableaux, elles, sont commitées.
+Chaque note d'étape donne, dans sa partie « comment l'exécuter », les commandes exactes qui ont produit ses
+résultats, y compris, pour les politiques, celles des entraînements.
+
+\paragraph{Ce rapport.} Les sources du rapport sont sur la branche \tool{main}, après l'étiquette. Les schémas TikZ se compilent par \tool{docs/report/figures/build.sh}, et les cinq graphiques
+calculés par \tool{uv run python -m eval.plot\_report}, qui appelle les fonctions mêmes du système (récompense, filtre
+de la répartition, scénarios, générateur, canal). Le rapport se compile par \tool{latexmk -pdf} dans \tool{docs/}.
+\tool{uv run pytest -q tests/test\_report.py} vérifie que chaque nombre de résultat imprimé figure dans la ligne de
+son affirmation de \tool{docs/CLAIMS.md}, et que chaque constante citée égale la valeur du code.

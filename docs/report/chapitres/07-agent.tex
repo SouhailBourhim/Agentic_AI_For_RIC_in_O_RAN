@@ -1,0 +1,366 @@
+% §7 L'agent, les garde-fous, le vérificateur et les exécutants de repli (plan : « 7. »). Sources : agent/graph.py
+% (build_graph, llm_parse, reflect_decision, keep_default_duration, keep_default_weights), agent/parser.py (grounding),
+% agent/schema.py, agent/tools.py (TOOLS_BY_MODE, Settings), agent/llm.py, eval/intents/README.md (règles 1-16),
+% verifier/verify.py, verifier/merge.py, verifier/counter.py, console/__main__.py, rl/baselines.py, rl/monitor.py,
+% rl/shield.py ; notes M04b, M08a, M09b, M10b, M11a, M11b, M11d, M13, M13b, M17, M18. Résultats par \resultat
+% (C4, C5, C14, C19, C25 à C28, C33, C34, C36).
+\section{L'agent, les garde-fous, le vérificateur et les exécutants de repli}\label{ch:07-agent}
+
+Ce chapitre suit une demande dans la boucle lente, du texte de l'opérateur à la ligne \tool{a1\_policy}, puis décrit
+les exécutants écrits à la main qui reprennent la décision quand la politique RL ne tient pas un objectif accepté.
+Toutes les étapes qui décident sont du code déterministe, sauf deux appels au LLM.
+
+\subsection{Le graphe de l'agent}\label{sec:graphe}
+
+L'agent est un graphe d'états LangGraph (\tool{agent/graph.py}). L'état d'une intention contient son texte, les faits
+extraits, l'objectif appliqué et trois compteurs : appels d'outil, refus, révisions. Chaque nœud est une fonction de cet
+état ; elle renvoie les champs qu'elle change et le nom du nœud suivant. Les six nœuds sont ceux de la
+Fig.~\ref{fig:graphe-agent} :
+\begin{enumerate}
+  \item \emph{analyser} : le LLM extrait les faits du texte, puis les garde-fous les confrontent au texte
+    (section~\ref{sec:garde-fous}). Une demande non comprise devient une question à l'opérateur, et rien n'est proposé ;
+  \item \emph{planifier} : le LLM choisit un outil interne et ses arguments, en général \tool{set\_rl\_objective} ;
+  \item \emph{agir} : le code exécute l'outil. Pour \tool{set\_rl\_objective}, il construit l'objectif et appelle le
+    vérificateur. Le vérificateur n'est donc pas un nœud : c'est une fonction qu'\emph{agir} appelle. Un refus revient
+    au plan avec sa raison, au plus \constante{agent.tools.Settings.max_rejections}{2} fois ;
+  \item \emph{confirmer} : en démonstration, l'objectif accepté attend la console (section~\ref{sec:confirmation}) ;
+  \item \emph{observer} : le code lit les KPI pendant \constante{agent.tools.Settings.observe_s}{20}~s ;
+  \item \emph{conclure} : une règle décide s'il faut réviser (section~\ref{sec:bilan}) ; une révision revient au plan,
+    \constante{agent.tools.Settings.max_revisions}{1} fois au plus.
+\end{enumerate}
+Une intention dispose d'au plus \constante{agent.tools.Settings.max_steps}{8} appels d'outil. Aucun nœud n'écrit dans
+la radio : un objectif ne sort du graphe que par le vérificateur, puis par l'étape d'application qui écrit l'emploi du
+temps.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{fig-graphe-agent}
+  \caption{Le graphe de l'agent. En bleu, les deux nœuds où le LLM intervient ; en vert, les décisions prises par du
+    code. Le vérificateur est appelé depuis \emph{agir}. Chaque retour au plan, après un outil de lecture, un refus ou
+    un bilan, est borné.}
+  \label{fig:graphe-agent}
+\end{figure}
+
+Le modèle est qwen3:8b, servi en local par Ollama, à température nulle et sans trace de raisonnement. À l'analyse, la
+réponse est contrainte par un schéma JSON, celui des faits, transmis au serveur ; elle est ensuite validée par
+pydantic, avec un second essai si elle est invalide. Au plan, le modèle reçoit la liste des outils de son mode et rend
+un appel d'outil. Sans LLM, le même graphe tourne avec une analyse par expressions régulières et une règle de décision
+fixe : c'est l'agent à règles, utilisé dans l'intégration continue et comme repli.
+
+\subsection{L'extraction}\label{sec:extraction}
+
+L'analyse transforme le texte en \emph{faits} : la demande est-elle comprise ; sinon, une question à poser ; la tranche
+favorisée, s'il y en a une ; un débit minimal par tranche ; une borne de latence, qui ne concerne qu'URLLC ; une durée.
+Ce qui n'est pas dit vaut \emph{null}. Seize règles d'étiquetage (\tool{eval/intents/README.md}) définissent la réponse
+juste. Elles servent à étiqueter les jeux d'évaluation et, depuis M18, aux garde-fous. Les principales :
+\begin{itemize}
+  \item règle 1, les faits seulement : rien qui ne soit dans le texte ;
+  \item règle 2, une priorité seulement si le texte favorise ou protège explicitement une tranche ;
+  \item règles 4 et 8, une liste fermée de mots qui désignent une tranche sans la nommer (« vidéo » pour eMBB,
+    « temps réel » ou « robots » pour URLLC, « trafic de fond » pour best effort) ;
+  \item règle 9, le sens : la cellule ne commande que la voie descendante ;
+  \item règle 10, une exigence sans champ (un nombre d'appareils, une fiabilité) rend la demande non comprise ;
+  \item règle 16, comprendre, c'est avoir quelque chose à faire : une priorité, un débit ou une borne.
+\end{itemize}
+
+Le plan donne une importance de 0 à 10 par tranche ; le code la ramène dans cet intervalle et la normalise en poids de
+somme 1. Deux règles de code empêchent ensuite le modèle d'inventer ce que l'opérateur n'a pas dit. Une durée non
+énoncée prend la valeur par défaut, \constante{agent.schema.DEFAULT_DURATION_S}{600}~s, quoi que le modèle ait écrit :
+en démonstration (M05a), il avait recopié l'horloge du backend dans la durée. Sans priorité énoncée, le premier objectif
+garde les poids par défaut. M08a a mesuré pourquoi : la répartition suit les poids, et des poids 8/2/2 donnaient 68~\%
+de la cellule à URLLC quand sa cible en demandait 40~\%. En démonstration, enfin, un objectif qui change une valeur
+énoncée est refusé avant le vérificateur : les nombres de l'opérateur ne sont pas à l'agent.
+
+Les outils internes dépendent du mode, et une seule table du code les fixe (\tool{TOOLS\_BY\_MODE}). Le contrôleur
+proposé a \tool{get\_kpis}, \tool{wait\_and\_observe} et \tool{set\_rl\_objective}. La référence « LLM seul » a les deux
+premiers, et \tool{set\_slice\_share} à la place du troisième : le LLM fixe lui-même la répartition. Cette répartition
+passe par sa propre vérification (\tool{verify\_shares} : trois nombres finis de somme 1, chaque tranche au plancher, au
+plus \constante[100]{verifier.verify.DEFAULT_CONFIG.max_share_step}{30}~points de part par changement).
+\tool{set\_slice\_share} refuse de s'exécuter dans le mode proposé, même appelé directement, et n'est jamais exposé à
+Hermes (invariant~4, H6).
+
+\subsection{Les garde-fous sur l'analyse}\label{sec:garde-fous}
+
+Le vérificateur juge l'objectif contre la cellule, jamais contre le texte (section~\ref{sec:verification}). M17 a
+trouvé des réponses fausses qu'il ne pouvait pas arrêter : une tranche choisie quand le texte n'en nomme aucune, un débit
+montant lu comme descendant, une priorité tirée d'une simple garantie. Les garde-fous de M18
+(\tool{grounding}, \tool{agent/parser.py}) réduisent ce manque. Ce sont trois contrôles en Python simple, placés après la
+réponse du LLM et avant le plan. Chacun applique une règle d'étiquetage au texte normalisé, et la même réponse sur le
+même texte donne toujours le même résultat. Dans l'ordre (Fig.~\ref{fig:garde-fous}) :
+\begin{enumerate}
+  \item \textbf{G2, le sens} (règles 9 et 11) : un mot de voie montante (« uplink », « upstream », « upload »,
+    « débit montant ») transforme la réponse en question, car la demande entière est hors périmètre ;
+  \item \textbf{G3, la priorité} (règle 2) : une priorité alors qu'aucun mot de priorité n'est dans le texte est
+    retirée ; le reste de la réponse est gardé ;
+  \item \textbf{G1, la tranche} (règles 4, 5 et 8) : chaque tranche que les faits utilisent doit être nommée, par son
+    nom ou par un mot de la liste ; sinon, la réponse devient la question « quelle tranche ? ».
+\end{enumerate}
+S'il ne reste alors aucun fait, parce que la priorité retirée était tout ce qu'il y avait, l'agent demande quoi changer.
+Un garde-fou ne fait que deux choses : transformer une réponse en question, ou retirer une priorité. Il n'ajoute jamais
+un fait. G3 passe avant G1 pour une raison simple : demander « quelle tranche ? » à propos d'une priorité que personne
+n'a énoncée serait une question absurde ; elle est retirée, pas demandée.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{fig-garde-fous}
+  \caption{Les garde-fous de M18 dans leur ordre, avec ce que chacun fait de la réponse du LLM et les exemples du jeu
+    frais de M18. Le texte de droite rappelle ce qu'aucun garde-fou ne voit.}
+  \label{fig:garde-fous}
+\end{figure}
+
+Trois réponses du jeu frais de M18 montrent l'effet. Pour m18-27, un tournoi de jeux en ligne à « 250 Mbps par
+appareil », le modèle avait écrit eMBB~$\geq$~2500~Mb/s sans que le texte nomme eMBB ; pour m18-32, une commande de
+portes de train, une borne de 4~ms sans tranche nommée. G1 transforme les deux en questions. Pour m18-29, des robots
+industriels avec « 50 appareils » et une latence de 2~ms, G3 retire la priorité URLLC inventée, mais la réponse reste
+fausse : l'étiquette est « non compris » à cause des 50 appareils (règle 10), et aucun garde-fou ne cherche ce qu'une
+réponse omet. Avec les garde-fous, les erreurs silencieuses passent de \resultat{C34}{3 à 1 sur 32} items non contestés
+et les réponses justes de \resultat{C34}{28 à 30}. Sur les réponses enregistrées avant leur existence, ils ne rendent
+fausse aucune réponse juste (\resultat{C34}{0 des 239} étiquetées) et en corrigent \resultat{C34}{26}. Rejoués sur le
+banc de développement de M16, ils n'ont changé aucune des \resultat{C36}{265} analyses
+(chapitre~\ref{ch:10-interface}).
+
+Ce qu'ils ne voient pas reste listé comme risque (R11) : une exigence sans champ omise, comme les appareils de m18-29 ;
+un nombre oublié ; un nombre mis sur la mauvaise tranche quand les deux tranches sont nommées. Et parce que les listes de
+mots sont fermées, ils demandent plus souvent qu'une personne ne le ferait : une priorité exprimée par « privilégier »,
+qui n'est pas un mot de la règle 2, est retirée sans que l'opérateur en soit averti.
+
+Trois autres corrections ont été écartées. Un changement de prompt aurait dû être réajusté sur des jeux déjà consommés.
+Un modèle plus gros ne corrige pas un choix : en M09i, le modèle distant faisait les mêmes choix. Un juge LLM, enfin,
+ramènerait le type d'erreur qu'il est censé attraper.
+
+\subsection{Le bilan par règle}\label{sec:bilan}
+
+Après l'observation, \tool{reflect\_decision} compare le taux de tenue de chaque cible énoncée à un seuil : sous
+\constante[100]{agent.tools.Settings.good_enough}{90}~\% du temps, l'agent révise l'objectif ; sinon, il conclut.
+Jusqu'à M17, le LLM décidait, et le code ne corrigeait qu'un cas : « réviser » alors que toutes les cibles étaient
+tenues. M17 a vu l'erreur inverse, deux fois : « 0,85 satisfait l'exigence de 90~\% », donc « terminé ». Les bilans du
+modèle s'accordaient avec la règle des 90~\% sur \resultat{C33}{36 sur 37} intentions dans leur forme type et
+\resultat{C33}{35 sur 37} reformulées. Ajouter la correction symétrique aurait laissé la réponse du modèle sans aucun
+effet. L'appel a donc été retiré : c'est un appel au LLM de moins par intention et par révision.
+
+\subsection{Le vérificateur}\label{sec:verificateur}
+
+Le vérificateur (\tool{verifier/verify.py}) applique huit contrôles dans un ordre fixe ; le premier qui échoue donne
+son nom et une raison écrite (Tab.~\ref{tab:controles}). Les contrôles 2 à 6 regardent l'objectif seul, les
+contrôles 7 et 8 sa fusion avec les intentions déjà actives. Les exemples sont donnés pour la cellule par défaut du
+simulateur, $\hat C = 75$~Mb/s.
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Les huit contrôles du vérificateur, dans leur ordre. Le premier qui échoue donne la raison du refus.}
+  \label{tab:controles}
+  \begin{tabularx}{\linewidth}{@{}P{2.95cm}LP{4.8cm}@{}}
+    \toprule
+    Contrôle & Refuse quand & Exemple de refus \\
+    \midrule
+    1. \tool{schema} & l'objectif n'est pas un \tool{RLObjective} valide & un champ inconnu, un débit négatif ou infini \\
+    2. \tool{window} & la fenêtre n'a pas de fin, est échue, dure moins de
+      \constante{verifier.verify.DEFAULT_CONFIG.min_duration_s}{10}~s ou plus de
+      \constante{verifier.verify.DEFAULT_CONFIG.max_duration_s}{86\,400}~s, ou commence dans plus de
+      \constante{verifier.verify.DEFAULT_CONFIG.max_start_delay_s}{3\,600}~s & une durée de 5~s \\
+    3. \tool{latency\_physics} & la borne n'est pas au-dessus de la latence d'une tranche URLLC vide & URLLC sous 2~ms,
+      la latence à vide de cette cellule \\
+    4. \tool{budget} & les parts nécessaires aux cibles dépassent la cellule & eMBB~$\geq$~60 et URLLC~$\geq$~30~Mb/s :
+      120~\% des PRB \\
+    5. \tool{floor} & elles tiennent, mais une tranche sans cible tombe sous le plancher de
+      \constante[100]{verifier.verify.DEFAULT_CONFIG.min_share_floor}{5}~\% & eMBB~$\geq$~45 et URLLC~$\geq$~27~Mb/s :
+      il reste 4~\% à best effort \\
+    6. \tool{training\_range} & une cible dépasse
+      \constante[100]{verifier.verify.DEFAULT_CONFIG.max_target_fraction}{40}~\% de la capacité, ou la borne sort de
+      \constante{verifier.verify.DEFAULT_CONFIG.latency_bound_range_ms[0]}{5} à
+      \constante{verifier.verify.DEFAULT_CONFIG.latency_bound_range_ms[1]}{50}~ms & eMBB~$\geq$~35~Mb/s : faisable,
+      mais au-delà des 30~Mb/s appris \\
+    7. \tool{conflict} & le budget ou le plancher échoue sur la fusion, à un instant de la nouvelle fenêtre & en
+      vigueur, eMBB~$\geq$~30 et URLLC~$\geq$~30~Mb/s sous 10~ms (90~\%) ; nouvelle demande, best
+      effort~$\geq$~10~Mb/s (13~\%) \\
+    8. \tool{step} & un poids bouge de plus de \constante{verifier.verify.DEFAULT_CONFIG.max_weight_step}{0,5}, ou une
+      cible de plus de \constante[100]{verifier.verify.DEFAULT_CONFIG.max_target_step_fraction}{30}~\% de la capacité,
+      entre l'objectif qui tourne et le nouveau & eMBB de 0 à 25~Mb/s d'un coup (pas maximal 22,5) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{La part nécessaire.} Les contrôles 4, 5 et 7 reposent sur la part de PRB qu'une cible demande. Un débit
+$\theta_i$ demande $\theta_i/\hat C$ de la cellule, puisque chaque PRB porte le même débit dans le modèle. Pour URLLC sous
+une borne $B$, le modèle de file donne une latence $\ell_0/(1-\rho)$ (équation~\ref{eq:latence}), où $\ell_0$ est la
+latence à vide. Tenir la borne impose $\rho \leq 1 - \ell_0/B$, et la part nécessaire devient
+$\theta_\text{URLLC} / \bigl(\hat C\,(1 - \ell_0/B)\bigr)$.
+
+\paragraph{La fusion.} Plusieurs intentions peuvent être actives à la fois, mais la politique ne lit qu'un objectif.
+\tool{merge} (\tool{verifier/merge.py}) le construit : par tranche, la plus haute cible demandée ; la borne la plus
+serrée ; les poids de l'intention la plus récente, ou les poids par défaut si aucune n'est active ; une fenêtre qui
+s'arrête à la première expiration. Le vérificateur juge cette fusion, pas la nouvelle demande seule, si bien que ce qui
+est vérifié est exactement ce qui tourne. Les contraintes ne peuvent se resserrer qu'au début d'une intention : il
+suffit donc de contrôler le début de la nouvelle fenêtre et chaque début d'intention qui tombe dedans.
+
+\paragraph{Les cibles implicites.} Sur le scénario S3 de M08a, eMBB et best effort avaient des garanties et la demande
+d'URLLC avait été refusée ; la politique a laissé URLLC à 8~\% de la cellule sous sa montée de charge, sans enfreindre
+aucun contrôle. Depuis, une tranche sans cible reçoit une cible implicite (\tool{with\_fair\_shares}) : sa part de
+\constante[100]{verifier.verify.DEFAULT_CONFIG.fair_share_fraction}{75}~\% des PRB que les cibles énoncées laissent
+libres, plafonnée par le domaine appris et par le pas. Une cible implicite est prise sur ce qui est libre : elle ne peut
+ni dépasser la cellule, ni causer un refus. Le contrôle~8 se mesure sur l'objectif qui tourne vraiment, cibles
+implicites comprises, mais la tenue rapportée à l'opérateur ne compte que les cibles énoncées.
+
+\paragraph{La procédure.} L'appel \tool{verify(proposition, état)} s'écrit :
+\begin{center}\small
+\begin{tabular}{@{}l@{}}
+  \toprule
+  $o \leftarrow$ \tool{schema}(proposition) ; refus si invalide \\
+  pour $c$ dans \tool{window}, \tool{latency\_physics}, \tool{budget}, \tool{floor}, \tool{training\_range} :
+    refus si $c(o)$ échoue \\
+  $A \leftarrow$ intentions actives, sans celle que $o$ remplace ; $A' \leftarrow A \cup \{o\}$ \\
+  pour chaque instant $t$ où une contrainte peut se resserrer : refus (\tool{conflict}) si
+    \tool{merge}$(A', t)$ ne tient pas \\
+  refus (\tool{step}) si \tool{implicites}(\tool{merge}(actives)) et \tool{implicites}(\tool{merge}$(A')$) sont trop
+    loin \\
+  accepter, avec l'objectif qui tournera : \tool{implicites}(\tool{merge}$(A', \text{maintenant})$) \\
+  \bottomrule
+\end{tabular}
+\end{center}
+Le temps est un argument : le code ne lit pas l'horloge. Il n'a ni entrée-sortie, ni aléa, ni appel réseau, et un test
+le vérifie (\tool{tests/test\_verifier\_purity.py}). La même proposition dans le même état donne donc la même décision et
+la même raison. Une révision est vérifiée comme remplaçant l'intention qu'elle révise : les conflits sont jugés sans
+elle, puisqu'elle s'en va, mais le pas est mesuré depuis ce qui tourne, avec elle. Sur M09f, le contrôleur proposé a
+soumis \resultat{C4}{76 objectifs dangereux, et le vérificateur a bloqué les 76} ; sur le jeu de test de M09d, les
+objectifs acceptés étaient tous faisables (\resultat{C5}{255 sur 255}) (chapitre~\ref{ch:10-interface}).
+
+\subsection{La confirmation et l'émulation A1}\label{sec:confirmation}
+
+En démonstration, un objectif accepté passe à l'état « en attente de confirmation », avec une échéance
+(\constante{agent.tools.Settings.confirm_timeout_s}{120}~s). La console (\tool{console/\_\_main\_\_.py}) est un
+processus séparé, lancé par l'opérateur dans son propre terminal, hors de Hermes. Pour chaque demande en attente, elle
+montre le texte exact, les poids, les cibles, la borne, la fin de la fenêtre, la raison du vérificateur et le temps qui
+reste ; l'opérateur confirme, refuse, ou annule une intention déjà appliquée. Confirmer fait vérifier l'objectif une
+seconde fois, contre ce qui est en vigueur à cet instant, car d'autres intentions ont pu être appliquées entre-temps.
+Passé l'échéance, la demande expire sans effet. En évaluation automatique, la confirmation est sautée et l'application
+porte la mention \tool{auto-eval}.
+
+L'écriture finale est l'emploi du temps \tool{a1\_policy} de la section~\ref{sec:boucle-lente}, que le runner relit à
+chaque pas. C'est une \emph{émulation} de la politique A1 : la pile n'a pas de Non-RT RIC, et ce canal est une table
+locale. Dans une architecture O-RAN complète, le même contenu (une politique déclarative, des cibles et une fenêtre)
+passerait du Non-RT RIC au Near-RT RIC par l'interface A1 (section~\ref{sec:oran}).
+
+\subsection{La formule}\label{sec:formule}
+
+La formule (\tool{FormulaPolicy}, \tool{rl/baselines.py}, M09b) transforme l'objectif vérifié en répartition par de
+l'arithmétique, sans apprentissage. Elle occupe la place de la politique, lit la même observation (charges et objectif
+en vigueur, en fractions de $\hat C$), et le runner applique sa répartition comme celle de la politique. Ses trois
+règles principales :
+\begin{enumerate}
+  \item une tranche qui a une cible demande $\min(\theta_i, \lambda_i)$ de débit, ce que « tenue » veut dire
+    (section~\ref{sec:critere}) ;
+  \item URLLC sous une borne demande sa charge de crête sur les \constante{rl.baselines.PEAK_WINDOW_S}{30} dernières
+    secondes, divisée par la marge du vérificateur $1-\ell_0/B$ : une borne ne tient que si la tranche n'est pas
+    saturée, quelle que soit sa cible ;
+  \item tout est dimensionné sur 74~Mb/s d'une cellule déclarée à 79, car la plateforme porte de 73,5 à 80,2~Mb/s
+    selon la répartition (section~\ref{sec:calibration}).
+\end{enumerate}
+Trois règles de détail complètent le calcul. Tant que la latence d'URLLC dépasse la borne, la tranche reçoit tout le
+reste, pour vider la file. Si les besoins dépassent la cellule, URLLC bornée passe d'abord, et les autres se partagent le
+reste au prorata. Enfin, ce qui reste après les besoins va aux tranches selon la charge qu'elles offrent encore. La
+formule n'est pas lissée : l'arithmétique n'oscille pas.
+
+Sur la cellule à canal variable de M10, le facteur fixe 74/79 ne suffit plus : le débit d'un PRB change d'une tranche à
+l'autre. \tool{formula\_est} (M10b) garde les mêmes règles, mais dimensionne chaque tranche sur le débit que ses PRB ont
+porté, mesuré dans l'observation. Elle prend le plus prudent du dernier débit mesuré et de sa moyenne, moins une marge
+de \constante{rl.baselines.FORMULA_EST_MARGIN}{0,15}. La marge a été choisie sur la moitié paire du jeu de
+développement, avec un budget de révisions écrit d'avance.
+
+La formule sert de référence parce qu'elle reçoit exactement l'information de la politique : une politique RL qui fait
+moins bien qu'elle n'a pas d'excuse d'information. Les comparaisons de l'évaluation lui donnent
+l'avantage : sur la famille F3 de M09d, \resultat{C14}{−0,307} de tenue pour LLM + RL avec v7 face à elle, et sur la
+cellule de M10, \resultat{C19}{−0,046} pour la politique TD3 de M10c′ ; v18 n'a pas été comparé à la formule
+(chapitre~\ref{ch:11-simulation}).
+
+\subsection{Le moniteur d'exécution}\label{sec:moniteur}
+
+Le vérificateur garantit qu'un objectif est faisable, pas que la politique le tiendra. Le moniteur de M11b
+(\tool{rl/monitor.py}) surveille donc le résultat, dans la boucle rapide, à chaque pas :
+\begin{enumerate}
+  \item \tool{formula\_est} tourne en parallèle sur la même observation, en quelques microsecondes, sans LLM ni réseau
+    (invariant~5) ;
+  \item une tranche est \emph{manquée} quand une cible énoncée n'est pas tenue : un débit sous $\min(\theta_i,
+    \lambda_i)$, ou la latence d'URLLC au-dessus de la borne ;
+  \item le manque \emph{compte} si la formule le corrigerait : elle accorderait à la tranche son besoin, moins sa propre
+    marge de \constante{rl.monitor.SERVED_TRIGGER.need_margin}{0,15}, et au moins un PRB de plus que la politique.
+    Sinon, le problème vient du canal, et changer d'exécutant n'aiderait pas ;
+  \item quand au moins \constante{rl.monitor.SERVED_TRIGGER.missed_s}{5}~s des
+    \constante{rl.monitor.SERVED_TRIGGER.window_s}{20} dernières secondes comptent, la formule décide jusqu'à la fin de
+    l'intention, sans retour en arrière, pour éviter les va-et-vient ;
+  \item un pas où la politique ne décide pas, en état sûr par exemple, vide la fenêtre : les manques comptés doivent
+    être ceux de la politique.
+\end{enumerate}
+La Fig.~\ref{fig:moniteur}(a) montre ce déclencheur sur une ligne de temps.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{fig-moniteur}
+  \caption{(a) Le moniteur : après 5 secondes manquées sur 20, la formule reprend l'intention jusqu'à sa fin.
+    (b) L'état sûr de M11a : sans rapport KPM depuis 5~s, la répartition égale s'applique aussitôt, et la politique
+    revient après 3 pas sains de suite (chapitre~\ref{ch:13-surete}).}
+  \label{fig:moniteur}
+\end{figure}
+
+Ce déclencheur est la septième version. Deux règles avaient été écrites d'avance, par famille de scénarios : A, le
+RL avec moniteur à moins de 0,05 sous la formule ; B, à moins de 0,02 sous le RL sans moniteur là où celui-ci faisait mieux que
+la formule. Chaque version a été jugée sur le jeu de développement, et la Tab.~\ref{tab:revisions} dit ce que chacune a
+changé et pourquoi. C'est la méthode pré-enregistrée des chapitres suivants, appliquée à un mécanisme de sûreté.
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Les révisions du déclencheur du moniteur (\tool{rl/monitor.py}, note M11b). r0 à r2 ont vu tout le jeu de
+    développement ; r3 à r6 sa moitié paire ; r6 a ensuite été contrôlée sur la moitié impaire, puis sur le jeu de test
+    frais.}
+  \label{tab:revisions}
+  \begin{tabularx}{\linewidth}{@{}P{0.6cm}P{5.4cm}L@{}}
+    \toprule
+    & Déclencheur & Résultat et correction suivante \\
+    \midrule
+    r0 & 20~s manquées de suite & A échoue \\
+    r1 & 10~s de suite, tolérance du plus grand de 1~Mb/s et 5~\% & A échoue : les manques viennent par courtes séries (la plus
+      longue, 9~s sur m09 F2) \\
+    r2 & 10~s sur les 20 dernières, règle de tenue exacte du score & B échoue sur m10 F2 : 28 des 33 reprises venaient
+      de la cible implicite d'URLLC, que personne n'avait énoncée \\
+    r3 & r2, cibles énoncées seulement & B passe ; A échoue là où la politique est loin sous la formule \\
+    r4 & r3, 5~s sur les 20 dernières & A échoue seulement sur m09 F4 : quand une seconde intention commence, le
+      nouveau segment rend la main à la politique \\
+    r5 & r4, reprise jusqu'à la fin de l'intention & A échoue sur m09 F4 : 3 des 15 intentions ne sont jamais reprises,
+      leurs besoins dépassant à peine la cellule, la formule les réduisait tous d'un cheveu \\
+    r6 & r5, besoin compté moins la marge de 0,15 & A et B passent, sur le développement puis sur le jeu de test \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Sur le jeu de test frais, la tenue passe de \resultat{C25}{0,751 à 0,841} sur la cellule de M10, contre
+\resultat{C25}{0,815} pour la formule seule, et de \resultat{C25}{0,786 à 0,933} sur celle de M09, contre
+\resultat{C25}{0,943}. Sur la plateforme, pour le scénario S3, le gain médian est de \resultat{C25}{+0,174}. Le
+moniteur est servi par défaut dans la démonstration et sur la plateforme (chapitre~\ref{ch:13-surete}).
+
+\subsection{Les autres mécanismes}\label{sec:autres-mecanismes}
+
+\paragraph{L'état sûr (M11a).} Si les KPI ont plus de \constante{rl.runner.SAFE_KPI_AGE_S}{5}~s, si l'actionneur est
+tombé ou si la politique lève une erreur, le runner applique la répartition égale, puis revient à la politique après
+\constante{rl.runner.RESUME_AFTER_TICKS}{3} pas sains de suite (Fig.~\ref{fig:moniteur}b). L'état sûr l'emporte sur
+le moniteur ; il est écrit dans la base, et visible par \tool{get\_status} et dans Prometheus.
+
+\paragraph{Le bouclier URLLC (M11d).} Sur F3, le RL perd surtout en sous-dimensionnant URLLC. Le bouclier
+(\tool{rl/shield.py}) emprunte à la formule cette seule décision : quand l'objectif a une borne et que la politique donne
+à URLLC moins que la formule, URLLC reçoit la part de la formule, et eMBB et best effort se partagent le reste dans le
+rapport choisi par la politique. Sur le développement de la cellule de M10, le RL avec bouclier tient
+\resultat{C26}{0,857, contre 0,766 pour le RL sans bouclier et 0,826 pour la formule}. Ajouté au moniteur servi, il n'apporte
+que \resultat{C26}{+0,007}, sous le seuil de 0,01 écrit d'avance ; il n'a pas été joué sur un jeu frais et n'est pas
+servi.
+
+\paragraph{L'offre après un refus (M13, M13b).} Un refus dit à l'opérateur que sa demande ne tient pas, pas ce qui
+tiendrait. \tool{verifier/counter.py} cherche donc la plus grande version réduite qui passe : toutes les cibles
+énoncées multipliées par $p = 99~\%, 98~\%, \dots$, arrondies au Mb/s inférieur, la borne et la fenêtre gardées. Une
+offre est retenue si le vérificateur l'accepte deux fois, sur la cellule déclarée et sur une cellule réduite dans le
+rapport \constante{verifier.counter.LOWEST_MEASURED_CAPACITY_MBPS}{73,5}/79 (73,5~Mb/s, la plus petite capacité
+mesurée, pour la cellule déclarée à 79). Elle n'est qu'une
+information : pour s'appliquer, elle doit être proposée et vérifiée comme tout objectif. Sur le simulateur, la part
+servie de la demande refusée passe de \resultat{C27}{0,848 à 0,954}. Sur le scénario S3 de la plateforme, en revanche,
+la garantie déjà en vigueur tombe de \resultat{C27}{0,96 à 0,22}. L'offre gardait une borne de 5~ms sur un trafic URLLC
+bien supérieur à sa cible, et le vérificateur ne regardait pas la charge. M13b lui a donné la charge de crête d'URLLC :
+sur le développement du simulateur (famille F7, la forme de S3, sans LLM), la garantie en vigueur est tenue \resultat{C28}{0,966 sans offre, 0,418 avec l'offre de M13 et
+0,930 avec celle de M13b}. Le gain restait sous la règle et une partie du tort demeurait : les deux mécanismes sont
+désactivés par défaut (chapitre~\ref{ch:13-surete}).

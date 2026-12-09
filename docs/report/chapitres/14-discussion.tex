@@ -1,0 +1,108 @@
+% §14 Discussion (plan : « 14. »). Sources : chapitres 10 à 13, CLAIMS (par \resultat), notes M09b, M10b, M16 ;
+% figure docs/learn/img/M15-evidence.png (toutes les comparaisons enregistrées, à v1.1).
+\section{Discussion}\label{ch:14-discussion}
+
+La proposition demandait si un LLM peut guider une politique RL qui exécute, sans que le LLM touche la radio.
+L'évaluation répond en trois temps. La chaîne fonctionne et reste sûre : aucun changement dangereux n'a été appliqué
+(\resultat{C4}{0}), et elle sert ce que les contrôleurs plus simples ne servent pas, en simulation
+(\resultat{C11}{+0,537} face au statique) comme sur la cellule réelle (\resultat{C22}{0,96 contre 0,34} sur S1). Ce
+n'est pas la politique RL qui la fait fonctionner : derrière la même chaîne, une formule écrite à la main fait au moins
+aussi bien, et mieux dans l'ensemble, à chaque comparaison enregistrée. Et le maillon faible est la traduction du texte, que le vérificateur ne voit pas.
+
+\subsection{Pourquoi la formule gagne}\label{sec:disc-formule}
+
+Sur la cellule calibrée, chaque PRB porte à peu près le même débit, et la part qui tient une cible est la cible
+divisée par la capacité : le problème est presque linéaire, et une division le résout. La charge de chaque tranche est
+mesurée chaque seconde, et la formule dimensionne URLLC sur sa crête des 30 dernières secondes : elle anticipe là où
+la politique réagit, avec deux pas de retard (section~\ref{sec:pourquoi-formule}). Le canal variable de M10 devait
+casser cette linéarité. Il a suffi d'estimer le débit de chaque tranche pour la rétablir, et l'avance restante de
+l'oracle tenait à sa connaissance de l'avenir, pas à la mesure (section~\ref{sec:res-m10}). Sur le développement, cinq
+apprenants n'y ont rien changé (\resultat{C29}{−0,026} pour le meilleur, SAC, face à \tool{formula\_est}).
+
+Le partage « le LLM guide, le RL exécute » tient donc, mais le choix de l'exécutant reste ouvert, et c'est
+l'architecture qui a permis de le poser. L'exécutant ne lit que l'objectif vérifié et les KPI : on peut mettre la
+formule à la place de la politique sans rien changer en amont, et lui donner exactement la même information
+(section~\ref{sec:formule}). Sans cette séparation, la comparaison n'aurait pas été équitable, ni même possible.
+
+Une observation reste à vérifier. Sur le banc de développement de M09, v18 tient F3 à \resultat{C30}{0,918}, et la
+formule y tenait 0,92 en M09b. L'écart qui a fait échouer P4 semble refermé sur ce banc. Mais les deux chiffres
+viennent de deux moments du code, d'aucune comparaison enregistrée, et d'un banc qui a servi à choisir v18 : c'est la
+première question à reposer avec un jeu frais (chapitre~\ref{ch:16-perspectives}).
+
+\subsection{Où le RL garde un intérêt}\label{sec:disc-rl}
+
+Le RL a deux avantages mesurés. Sur la cellule au canal variable, il fait mieux que la formule là où la charge est
+stable, F2 (\resultat{C19}{+0,058}) et F5 (\resultat{C19}{+0,039}). Sur F2, la marge de sécurité de
+\tool{formula\_est}, réglée pour URLLC sous une borne, surdimensionne la tranche visée ; la politique n'a pas de marge
+fixe. Enfin, face à une politique qui ignore l'objectif, la politique conditionnée suit un objectif nouveau sans
+réentraînement : c'était l'exigence de la proposition, et elle tient (\resultat{C12}{+0,279} face au RL seul sur F2).
+La formule, qui lit le même objectif, a aussi cette propriété.
+
+Le moniteur de M11b réunit les deux exécutants : la politique décide par défaut, et la formule reprend une intention
+quand une cible énoncée reste manquée alors qu'elle la tiendrait. Sur la cellule au canal variable, la combinaison
+a une tenue moyenne de \resultat{C25}{0,841}, plus que la politique seule (\resultat{C25}{0,751}) et que la formule seule
+(\resultat{C25}{0,815}) ; sur la cellule calibrée, elle reste juste sous la formule (\resultat{C25}{0,933} contre
+\resultat{C25}{0,943}). Dans un vrai système, l'exécutant serait un paramètre de la chaîne, choisi par la mesure et
+surveillé en service, plutôt qu'un choix d'architecture.
+
+\subsection{Un vérificateur ne suffit pas à l'interface}\label{sec:disc-interface}
+
+Le vérificateur juge l'objectif contre la cellule, jamais contre le texte. Une réponse du LLM peut donc être légale et
+fausse : une tranche devinée, un débit montant lu comme descendant, une priorité tirée d'une garantie. M17 en a trouvé
+sur des textes d'origine externe (\resultat{C32}{4 des 26} phrases non contestées), et aucun contrôle en aval ne
+pouvait les voir. Le maillon faible n'est pas l'application, que le vérificateur borne, mais la traduction elle-même.
+
+La réponse n'a pas été un autre modèle. Un grand modèle distant faisait les mêmes choix que le modèle local
+(\resultat{C3}{37 sur 37} objectifs identiques), et un modèle affiné pour les télécoms ne faisait pas moins d'erreurs
+silencieuses (\resultat{C35}{3 contre 2}). Ce n'a pas été un autre prompt non plus : il aurait fallu le régler sur des
+jeux déjà consommés. Ce sont trois contrôles déterministes, placés après le LLM, qui ont réduit ces erreurs de
+\resultat{C34}{3 à 1} sur un jeu frais, sans perdre de bonne réponse. Ils vérifient des noms et des mots, pas le sens
+(R11). Un vrai système contraindrait l'analyse par une grammaire limitée à ce que l'objectif peut porter
+\cite{geng2023grammar}, ce qui garantirait la forme sans garantir le sens (section~\ref{sec:surete-etat-art}), et la
+confirmation redirait à l'opérateur ce qui a été gardé et ce qui a été laissé.
+
+\subsection{Les résultats négatifs comme résultats}\label{sec:disc-negatifs}
+
+Une bonne part des résultats de ce rapport sont négatifs, et ils ne sont visibles que parce que les règles étaient
+écrites avant les exécutions :
+\begin{itemize}
+  \item P3 et P4 échouent : LLM + RL perd sur F3 face au LLM seul et face à la formule (C13, C14) ;
+  \item les recettes v8 et v9 ne sont pas confirmées, et v7 reste alors champion (C17) ;
+  \item la cellule de M10 échoue au contrôle de difficulté, deux fois, et l'étude s'arrête (C18) ;
+  \item sur la cellule plus difficile, la formule reste meilleure (C19) ;
+  \item l'offre après un refus nuit à la garantie en vigueur sur S3 de la plateforme, et est désactivée (C27) ;
+  \item l'offre rendue sûre par la charge ne passe pas sa règle (C28) ;
+  \item sur des textes d'origine externe, l'analyse produit des erreurs silencieuses (C32) ;
+\end{itemize}
+Un résultat descriptif, sans règle écrite d'avance, s'y ajoute : un modèle spécialisé télécom ne montre pas de gain
+(C35), et c'est rapporté comme tel.
+Sans règle écrite d'avance, chacun de ces résultats aurait pu être « corrigé » après coup, en changeant la marge, la
+mesure ou le jeu. Le protocole l'interdisait : un échec reste écrit, et la question suivante ouvre une étude
+nouvelle, avec sa propre règle, comme M10c′ après l'arrêt de M10 (section~\ref{sec:preenregistrement}).
+
+\subsection{Explicabilité et reproductibilité}\label{sec:disc-reproductibilite}
+
+Pour l'opérateur, chaque décision du système dit pourquoi : le refus du vérificateur porte le nom du contrôle et une
+raison, l'objectif appliqué est affiché à la console, et le mode de décision du runner (politique, état sûr ou
+formule) est écrit dans la base, visible par \tool{get\_status} et dans Prometheus. Pour le lecteur, chaque résultat se
+retrouve : le journal des décisions date chaque règle avant son exécution ; un jeu consommé ne peut pas être
+noté une seconde fois ; le gel refuse une exécution notée si le code ou le modèle a changé ; l'archive garde les résultats bruts
+avec leur empreinte ; la porte de promotion décide seule du champion (section~\ref{sec:porte}) ; et l'intégration
+continue rejoue toute la suite de tests à chaque envoi. Ce rapport suit la même règle : chaque nombre tiré d'une
+affirmation porte son identifiant en exposant et doit figurer dans sa ligne de \tool{CLAIMS.md}, chaque constante citée
+doit égaler sa valeur dans le code, et un test de la suite le vérifie.
+
+La Fig.~\ref{fig:evidence} rassemble toutes les comparaisons enregistrées du projet, avec leur seuil et leur verdict,
+dans l'ordre du fil de l'étude (Fig.~\ref{fig:fil-etude}).
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth,height=0.86\textheight,keepaspectratio]{M15-evidence}
+  \caption{Toutes les comparaisons enregistrées, à v1.1. Différence appariée, premier bras moins le second, en part de
+    la fenêtre tenue (de la demande servie pour M13 et M13b). Rond bleu : test réservé, noté une fois ; carré orange :
+    développement seulement, règle écrite d'avance ; losange vert : vérification sur la plateforme, règle écrite
+    d'avance. Le trait est l'intervalle à 95~\% quand il a été calculé ; les traits verticaux, le seuil enregistré avant
+    les exécutions (deux traits : une bande d'équivalence). À droite, la valeur et le verdict, dans les mots de la
+    règle.}
+  \label{fig:evidence}
+\end{figure}

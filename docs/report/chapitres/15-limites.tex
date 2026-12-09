@@ -1,0 +1,53 @@
+% §15 Limites (plan : « 15. »). Sources : CLAIMS.md, « What is not claimed » ; PLAN.md §15 (limitations connues) ;
+% THREAT_MODEL.md R11 ; notes M10d, M17, M18.
+\section{Limites}\label{ch:15-limites}
+
+\paragraph{Ce que les résultats ne disent pas.}
+\begin{itemize}
+  \item \emph{Une seule cellule.} Tous les résultats portent sur une cellule, en RF simulé, avec un UE par tranche ;
+    le canal de la plateforme est propre, et le canal variable de M10 n'existe qu'en simulation.
+  \item \emph{La latence est le délai RLC} que rapporte le gNB, pas le délai de bout en bout qu'un service verrait.
+  \item \emph{La couverture des intentions.} Les intentions de M08b ont un seul auteur, et aucune ne vient d'un
+    opérateur ; 20 textes réservés donnent un intervalle large (\resultat{C1}{d'environ 75 à 100~\%}). M17 et M18 l'atténuent
+    avec des textes d'origine externe, mais choisis et étiquetés au sein du projet, et peu entrent dans l'objectif :
+    1 sur 28 en M17, 2 sur 34 en M18. Que les garde-fous ne perdent aucune bonne réponse repose donc sur des réponses
+    enregistrées, pas sur ces jeux.
+  \item \emph{La demande lue au PDCP} compte les arrivées, pas la file : une tranche qui a de l'arriéré et aucune
+    nouvelle arrivée lit 0. Elle n'a été jouée que sur S1.
+  \item \emph{Que le RL soit nécessaire.} Chaque comparaison du RL avec un exécutant écrit à la main, derrière la même
+    chaîne, a donné l'avantage à la formule, avec chacun des cinq apprenants essayés (sur le développement pour M14).
+    v18 n'a pas été comparé à la formule.
+  \item \emph{Les demandes dangereuses} de M09f ont un auteur qui connaît les contrôles du vérificateur : elles
+    testent les limites que cet auteur connaissait (section~\ref{sec:res-m09f}).
+  \item \emph{La taille des échantillons sur la plateforme.} Trois répétitions, ou trois paires, par scénario : assez
+    pour voir un écart de 0,6, pas pour départager deux politiques proches (section~\ref{sec:ecart}).
+\end{itemize}
+
+\paragraph{Ce que M17 et M18 ne montrent pas.}
+\begin{itemize}
+  \item Une exigence que l'objectif ne peut pas porter (un nombre d'appareils, une fiabilité) passe encore : c'est
+    l'erreur qui reste sur le jeu frais de M18 (m18-29). Un nombre oublié dans la réponse, ou placé sur la mauvaise
+    tranche quand les deux sont nommées, reste possible aussi (R11).
+  \item La comparaison avec le modèle spécialisé télécom porte sur l'étape d'analyse seulement, en anglais seulement,
+    et avec une seule quantification.
+  \item Les garde-fous n'ont pas été mesurés sur la plateforme (section~\ref{sec:non-rejoue}).
+\end{itemize}
+
+\paragraph{Les limitations connues du système.}
+\begin{itemize}
+  \item Le compteur d'identifiants de requête de FlexRIC tient sur 16 bits : après 65\,536 requêtes, une commande
+    reprend l'identifiant d'un abonnement KPM encore actif. Ce n'est pas corrigé ; il faut relancer la plateforme
+    avant environ 60\,000 commandes.
+  \item Hermes ne répond parfois rien : le modèle rend une réponse vide après ses essais, et rien n'est soumis. La
+    cause n'a pas été trouvée ; l'échec est sûr, et l'opérateur renvoie sa demande.
+  \item Le service d'agent traite les demandes une par une : en démonstration, une intention retient la
+    suivante pendant sa confirmation (jusqu'à \constante{agent.tools.Settings.confirm_timeout_s}{120}~s), son
+    observation et une éventuelle révision. C'est sans effet
+    pour un seul opérateur.
+  \item Le second pas de retard des KPI sur la plateforme n'est pas expliqué, ni l'écart entre les \resultat{C21}{0,654~Mb/s} par PRB
+    de M07b et les quelque 0,75 mesurés ensuite.
+  \item La politique sert trop la tranche qu'elle favorise : les cibles implicites l'ont réduit, pas supprimé ; le
+    moniteur reprend l'intention quand une cible énoncée en souffre.
+  \item Quand une intention expire, la répartition bascule et URLLC peut dépasser sa borne pendant la minute qui
+    suit (S2, section~\ref{sec:res-m08d}) : c'est mesuré, pas corrigé.
+\end{itemize}

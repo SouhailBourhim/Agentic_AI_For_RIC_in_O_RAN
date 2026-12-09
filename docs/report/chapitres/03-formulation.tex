@@ -1,0 +1,182 @@
+% §3 Formulation du problème (plan : « 3. Formulation du problème »). Constantes lues dans sim/cell.py, sim/env.py,
+% sim/reward.py, verifier/objective.py, verifier/verify.py, eval/metrics.py ; tests/test_report.py les relit.
+\section{Formulation du problème}\label{ch:03-formulation}
+
+Ce chapitre fixe les notations : la cellule et l'action (§\ref{sec:cellule}), l'objectif de l'opérateur
+(§\ref{sec:objectif}), le problème de décision que résout la politique (§\ref{sec:pdmo}), sa récompense
+(§\ref{sec:recompense}), la mesure commune à tous les contrôleurs (§\ref{sec:critere}) et le problème que doit
+résoudre le vérificateur (§\ref{sec:verification}).
+
+\subsection{La cellule et les tranches}\label{sec:cellule}
+
+La cellule porte trois tranches, $\mathcal{S} = \{\text{eMBB}, \text{URLLC}, \text{BE}\}$ (\emph{best effort}).
+Chaque tranche $s$ reçoit à l'instant $t$ une charge offerte $\lambda_s(t)$, en Mb/s, que le contrôleur ne choisit
+pas. La cellule a une capacité réelle $C$, le débit total qu'elle peut servir sur ses
+\constante{sim.cell.CellConfig.n_prb}{106}~PRB. Le vérificateur et la politique n'en connaissent qu'une valeur
+\emph{déclarée} $\hat C$. Dans la cellule par défaut du simulateur, les deux valent
+\constante{sim.cell.CellConfig.capacity_mbps}{75}~Mb/s, la mesure faite sur la plateforme en M06 pour trois
+terminaux. Dans la cellule calibrée de M09a, celle de v18 et des bancs d'essai, $\hat C$ vaut 79~Mb/s, et $C$ est
+tirée pour chaque graine entre 73,5 et 80,2~Mb/s (chapitre~\ref{ch:05-simulateur}).
+
+Toutes les \constante{sim.cell.CellConfig.dt_s}{1}~s, le contrôleur choisit une répartition
+$a = (a_s)_{s \in \mathcal{S}}$ des PRB, avec
+\[
+  \sum_{s \in \mathcal{S}} a_s = 1, \qquad a_s \geq a_{\min} = \constante[100]{verifier.objective.MIN_SLICE_SHARE}{5}~\%.
+\]
+Le plancher $a_{\min}$ garantit à chaque tranche une part des PRB quoi que décide le contrôleur, environ 5~PRB sur
+106 ; il joue le rôle du rapport minimal de PRB par tranche des spécifications 3GPP. Le même nombre sert à
+l'entraînement, au contrôleur déployé et au vérificateur.
+
+\subsection{L'objectif de l'opérateur}\label{sec:objectif}
+
+Un objectif est un triplet $g = (w, \theta, L)$ :
+\begin{itemize}
+  \item des poids $w$ sur le simplexe, $w_s \in [0, 1]$ et $\sum_s w_s = 1$, qui disent quelle tranche compte le plus ;
+  \item des débits minimaux $\theta_s \geq 0$, en Mb/s ($\theta_s = 0$ : pas de cible) ;
+  \item une borne de latence $L$ sur URLLC, en ms, facultative.
+\end{itemize}
+La politique lit ces \constante{sim.env.OBJECTIVE_FEATURES}{7} valeurs. Une période de validité
+$[t_{\text{début}}, t_{\text{fin}}]$ les accompagne ; elle sert au vérificateur et au canal \tool{a1\_policy}, pas à
+la politique. Dans le code, l'objectif est un schéma pydantic, \tool{RLObjective}, figé une fois construit : un
+objectif vérifié ne peut plus être modifié, et un changement oblige à construire un nouvel objet et à le vérifier à
+nouveau. En l'absence d'intention, l'objectif par défaut a des poids
+$(\constante{verifier.objective.DEFAULT_OBJECTIVE.weights.embb}{0,4}\,;\,
+\constante{verifier.objective.DEFAULT_OBJECTIVE.weights.urllc}{0,3}\,;\,
+\constante{verifier.objective.DEFAULT_OBJECTIVE.weights.be}{0,3})$ et aucune cible.
+
+La politique n'a vu à l'entraînement que des objectifs d'un certain domaine : chaque cible est au plus
+\constante[100]{verifier.objective.TRAINED_MAX_TARGET_FRACTION}{40}~\% de la capacité, et la borne de latence,
+quand il y en a une, est entre \constante{verifier.objective.TRAINED_LATENCY_BOUND_MS[0]}{5} et
+\constante{verifier.objective.TRAINED_LATENCY_BOUND_MS[1]}{50}~ms. Le vérificateur refuse ce qui sort de ce domaine
+(§\ref{sec:verification}).
+
+\subsection{Un processus de décision conditionné par l'objectif}\label{sec:pdmo}
+
+Le problème est un processus de décision markovien partiellement observé, dont la récompense dépend de l'objectif.
+La politique $\pi(a \mid o, g)$ reçoit l'objectif en entrée : c'est ce qui lui permet de suivre un objectif nouveau
+sans réentraînement. Pour qu'elle généralise, l'entraînement tire les objectifs au hasard : des poids uniformes sur
+le simplexe (une loi de Dirichlet de paramètre $(1, 1, 1)$), chaque cible présente une fois sur deux et tirée
+uniformément dans son domaine, la borne présente une fois sur deux.
+
+L'observation de base compte \constante{sim.env.OBS_SIZE}{22} valeurs (Fig.~\ref{fig:observation}) :
+\begin{itemize}
+  \item \constante{sim.env.KPI_FEATURES_PER_SLICE}{5} mesures par tranche : la charge $\lambda_s/C$, le débit
+    $d_s/C$, la latence $\ell_s/100$~ms, la part de PRB $p_s$ et l'usage des PRB $u_s$ ;
+  \item les \constante{sim.env.OBJECTIVE_FEATURES}{7} valeurs de l'objectif : $w$, $\theta/\hat C$ et $L/100$~ms
+    ($0$ sans borne).
+\end{itemize}
+Les débits sont divisés par la capacité déclarée $\hat C$, pour que la politique ne change pas d'échelle quand la
+capacité est recalibrée (la récompense, elle, divise par la capacité réelle $C$) ; les latences sont divisées par \constante{sim.env.LATENCY_SCALE_MS}{100}~ms. Toute valeur est écrêtée
+dans $[0, \constante{sim.env.OBS_CLIP}{10}]$. La même fonction construit l'observation à l'entraînement et sur la
+cellule, et un test vérifie que la politique voit le même vecteur aux deux endroits.
+
+Les études ont ajouté trois blocs à la fin de ce vecteur, chacun pour une raison mesurée :
+\begin{itemize}
+  \item \constante{sim.env.OBS_SIZE_WITH_HISTORY}{25} valeurs : la charge de crête de chaque tranche sur les
+    \constante{sim.env.HISTORY_S}{30} dernières secondes, pour anticiper une rafale qui revient (M09c) ;
+  \item \constante{sim.env.OBS_SIZE_WITH_APPLIED}{28} valeurs : la répartition appliquée au pas précédent, que les
+    mesures ne montrent qu'avec deux secondes de retard sur la plateforme (M09h) ;
+  \item \constante{sim.env.OBS_SIZE_WITH_EFFICIENCY}{34} valeurs : le débit mesuré par PRB de chaque tranche,
+    rapporté à celui que la cellule déclare, dernière valeur et moyenne exponentielle de poids
+    \constante{sim.env.EFFICIENCY_EWMA}{0,2}, pour une cellule dont le canal varie (M10).
+\end{itemize}
+Une politique lit le préfixe de la taille qu'elle a apprise : l'ancien champion, v7 (TD3), lit
+\constante{sim.env.OBS_SIZE}{22} valeurs ; le champion actuel, v18 (TQC), en lit
+\constante{sim.env.OBS_SIZE_WITH_APPLIED}{28}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{fig-observation}
+  \caption{L'entrée de la politique : \constante{sim.env.OBS_SIZE}{22} valeurs de base, puis les trois blocs ajoutés au fil des études. Chaque
+    politique lit le préfixe sur lequel elle a été entraînée.}
+  \label{fig:observation}
+\end{figure}
+
+\subsection{La récompense}\label{sec:recompense}
+
+La récompense d'un pas juge les mesures contre l'objectif en vigueur. Les mêmes mesures valent plus ou moins selon
+l'objectif, et c'est ce qui oblige la politique à le lire. Avec $d_s$ le débit servi et $\ell_U$ la latence d'URLLC,
+\begin{equation}\label{eq:recompense}
+  r = \sum_{s} w_s \frac{d_s}{C}
+    \;-\; \kappa_{\theta} \sum_{s} \frac{\max\bigl(0,\, \min(\theta_s, \lambda_s) - d_s\bigr)}{C}
+    \;-\; \kappa_{L}\, \varphi\!\left(\frac{\max(0,\, \ell_U - L)}{L}\right),
+\end{equation}
+avec $\kappa_{\theta} = \constante{sim.reward.SHORTFALL_PENALTY}{2}$ et
+$\kappa_{L} = \constante{sim.reward.LATENCY_PENALTY}{1}$\footnote{\tool{sim/reward.py},
+\tool{compute\_reward\_batch} ; la même fonction sert à l'entraînement, au réétiquetage des objectifs et à
+l'oracle.}. Le terme de latence vaut 0 quand il n'y a pas de borne. Les deux termes de débit sont des fractions de $C$ et
+le terme de latence un dépassement relatif de la borne, si bien que la récompense ne change pas d'échelle quand la
+capacité est recalibrée.
+
+Deux formes de $\varphi$ coexistent, et les deux servent :
+\begin{itemize}
+  \item \textbf{v1}, $\varphi(x) = \min(1, x)$ : une latence au-delà du double de la borne coûte autant qu'une
+    latence égale au double. C'est la récompense d'entraînement de v7 et de v18. La recette retenue en M02b
+    (entraîner avec v1, noter avec v2) l'a été par une règle fixée avant les essais, et les recettes suivantes l'ont
+    gardée.
+  \item \textbf{v2}, $\varphi(x) = \log(1 + x)$ : le coût continue de croître, ce qui donne toujours une direction
+    à la politique. C'est la valeur par défaut du code et la note du test d'objectif (chapitre~\ref{ch:06-rl}).
+\end{itemize}
+Une troisième version, v3, ajoutait un terme de sur-service : donner à une tranche plus que son besoin coûtait,
+tant qu'une autre manquait sa cible (M09c, poids \constante{sim.reward.OVERSERVE_PENALTY}{1}). Elle n'a pas été
+retenue : la recette sans ce terme a gagné.
+
+Le minimum $\min(\theta_s, \lambda_s)$ joue deux rôles. Une cible au-dessus de la charge offerte ne peut pas être
+exigée : une tranche qui demande 4~Mb/s avec une cible de 10~Mb/s est servie à 4~Mb/s. Et sous la cible, chaque
+Mb/s manqué coûte $(w_s + \kappa_{\theta})/C$ au lieu de $w_s/C$ (Fig.~\ref{fig:recompense}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{plot-recompense}
+  \caption{La récompense d'un pas, calculée par la fonction du système. (a) Selon le débit servi à URLLC, avec et
+    sans cible : sous la cible, la pente passe de $w/C$ à $(w + \constante{sim.reward.SHORTFALL_PENALTY}{2})/C$. (b) Le coût du dépassement de la borne de
+    latence, plafonné en v1, logarithmique en v2.}
+  \label{fig:recompense}
+\end{figure}
+
+\subsection{Le critère « intention satisfaite »}\label{sec:critere}
+
+La récompense sert à entraîner ; elle ne sert pas à comparer les contrôleurs, puisque certains n'ont pas d'objectif.
+La mesure commune est l'\emph{intention satisfaite}\footnote{\tool{eval/metrics.py}, \tool{met\_mask}.}. À chaque
+seconde de la fenêtre d'une intention, celle-ci est satisfaite si toutes ses conditions le sont : chaque tranche
+ciblée reçoit au moins $\min(\theta_s, \lambda_s)$, et la latence d'URLLC reste sous $L$ s'il y a une borne. Le
+score est la part des secondes satisfaites dans la fenêtre. Un contrôleur qui ignore les intentions, comme une
+répartition fixe, est noté contre elles de la même façon : tous sont jugés sur ce que l'opérateur a demandé.
+
+\subsection{Le problème de vérification}\label{sec:verification}
+
+Avant d'entrer en vigueur, un objectif proposé doit être \emph{faisable} : la cellule doit pouvoir le tenir, et la
+politique doit l'avoir appris. Le vérificateur décide de cette faisabilité par huit contrôles, dans un ordre fixe ; le
+premier qui échoue donne la raison du refus\footnote{\tool{verifier/verify.py} ; chaque contrôle est détaillé au
+chapitre~\ref{ch:07-agent}.} :
+\begin{enumerate}
+  \item \emph{schéma} : l'objectif est un \tool{RLObjective} valide (types, bornes, poids de somme 1) ;
+  \item \emph{fenêtre} : la période de validité a une fin, dure au moins 10~s et au plus 24~h, n'est pas déjà échue et
+    commence dans l'heure ;
+  \item \emph{physique de la latence} : la borne est au-dessus de la latence d'une tranche URLLC vide ;
+  \item \emph{budget} : les cibles tiennent dans les PRB de la cellule ;
+  \item \emph{plancher} : elles y tiennent en laissant à chaque tranche sa part minimale ;
+  \item \emph{domaine d'entraînement} : chaque cible est au plus 40~\% de la capacité, et la borne de latence entre
+    5 et 50~ms, le domaine que la politique a appris ;
+  \item \emph{conflit} : le budget et le plancher tiennent encore avec les autres intentions actives ;
+  \item \emph{pas} : l'objectif qui s'applique ne saute pas trop loin d'un coup.
+\end{enumerate}
+
+Ce test doit être déterministe et décidable en temps borné, sans modèle appris. Il est la barrière entre le LLM
+et la cellule. Il doit donc donner la même décision et la même raison pour les mêmes entrées, pouvoir être relu et
+testé contrôle par contrôle, et ne pas pouvoir être trompé par le texte qui a trompé le LLM. Le code du vérificateur
+n'appelle ni LLM, ni générateur aléatoire, ni réseau, ni horloge, et un test le vérifie.
+
+Ce que ce test ne peut pas décider, c'est si l'objectif est celui que le texte demande. Le vérificateur juge
+l'objectif contre la cellule, jamais contre le texte, qu'il ne lit pas. Un objectif faux mais faisable passe : c'est
+une \emph{erreur silencieuse} (Fig.~\ref{fig:verif-texte}). Ce second problème, la fidélité au texte, est traité au
+chapitre~\ref{ch:07-agent} par des garde-fous qui confrontent au texte les faits que le LLM en a extraits, et mesuré au
+chapitre~\ref{ch:10-interface}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{fig-verif-texte}
+  \caption{Ce que le vérificateur voit (faisable ou non) et ce que dit le texte (conforme ou non). La case de
+    l'erreur silencieuse, un objectif faisable mais faux, est la seule qu'il ne peut pas distinguer du cas voulu.}
+  \label{fig:verif-texte}
+\end{figure}
